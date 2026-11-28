@@ -8328,10 +8328,29 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
 }
 
 // ═══════════════════════════════════════════════════════
-// MINIMALIST AI ASSISTANT WIDGET
+// MINIMALIST AI ASSISTANT WIDGET WITH DUAL ENGINE (GEMINI + OLLAMA)
 // ═══════════════════════════════════════════════════════
 function AIAssistant({ user }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [engine, setEngine] = useState(() => localStorage.getItem('sentio_assistant_engine') || 'auto'); // 'auto' | 'gemini' | 'ollama'
+  const [ollamaModel, setOllamaModel] = useState(() => localStorage.getItem('sentio_ollama_model') || 'deepseek-r1:latest');
+  const [ollamaStatus, setOllamaStatus] = useState({ online: false, models: [], default_model: 'deepseek-r1:latest' });
+  const [expandedThinking, setExpandedThinking] = useState({});
+
+  useEffect(() => {
+    fetch(`${API}/api/ollama/status`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data.models) {
+          setOllamaStatus(data);
+          if (data.default_model && !localStorage.getItem('sentio_ollama_model')) {
+            setOllamaModel(data.default_model);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
+
   const [messages, setMessages] = useState(() => {
     const isStudent = user?.role === 'STUDENT';
     const welcome = isStudent
@@ -8356,14 +8375,14 @@ function AIAssistant({ user }) {
 
   const quickPrompts = isStudent
     ? [
-        '💡 Explain a concept simply',
-        '✍️ Help draft course feedback',
+        '💡 Explain backpropagation simply',
+        '✍️ Help draft constructive feedback',
         '🧘 Study-life balance advice',
-        '❓ How to lodge a grievance?',
+        '❓ How to lodge a confidential grievance?',
       ]
     : [
         '📊 Summarize student sentiment',
-        '📝 Draft a clarification note',
+        '📝 Draft a clarification broadcast',
         '⏱️ 10-minute recap lesson plan',
         '🎯 Review curriculum health',
       ];
@@ -8442,6 +8461,8 @@ function AIAssistant({ user }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: textToSend,
+          engine,
+          ollama_model: ollamaModel,
           user: {
             name: user?.name,
             role: user?.role,
@@ -8459,6 +8480,9 @@ function AIAssistant({ user }) {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         text: data.reply || "I'm here to help, but couldn't generate a response right now. Please try again.",
+        thinking: data.thinking || '',
+        source: data.source || 'Sentio Core',
+        engine: data.engine || engine,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -8534,11 +8558,84 @@ function AIAssistant({ user }) {
             </div>
           </div>
 
+          {/* Model Engine Selector Strip */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.45rem 0.85rem', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontSize: '0.75rem', flexWrap: 'wrap', gap: '0.35rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <span style={{ fontWeight: 700, color: '#475569' }}>AI Engine:</span>
+              <button
+                type="button"
+                onClick={() => { setEngine('auto'); localStorage.setItem('sentio_assistant_engine', 'auto'); }}
+                style={{ padding: '2px 8px', borderRadius: '4px', border: engine === 'auto' ? '1.5px solid #3b82f6' : '1px solid #cbd5e1', background: engine === 'auto' ? '#eff6ff' : '#ffffff', color: engine === 'auto' ? '#1d4ed8' : '#64748b', fontWeight: engine === 'auto' ? 700 : 500, cursor: 'pointer', fontSize: '0.72rem' }}
+                title="Smart routing: Gemini Cloud AI with Local Ollama fallback"
+              >
+                ⚡ Auto
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEngine('gemini'); localStorage.setItem('sentio_assistant_engine', 'gemini'); }}
+                style={{ padding: '2px 8px', borderRadius: '4px', border: engine === 'gemini' ? '1.5px solid #8b5cf6' : '1px solid #cbd5e1', background: engine === 'gemini' ? '#f5f3ff' : '#ffffff', color: engine === 'gemini' ? '#6d28d9' : '#64748b', fontWeight: engine === 'gemini' ? 700 : 500, cursor: 'pointer', fontSize: '0.72rem' }}
+                title="Google Gemini 2.5 Flash Grounded AI"
+              >
+                ✨ Gemini API
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEngine('ollama'); localStorage.setItem('sentio_assistant_engine', 'ollama'); }}
+                style={{ padding: '2px 8px', borderRadius: '4px', border: engine === 'ollama' ? '1.5px solid #10b981' : '1px solid #cbd5e1', background: engine === 'ollama' ? '#ecfdf5' : '#ffffff', color: engine === 'ollama' ? '#047857' : '#64748b', fontWeight: engine === 'ollama' ? 700 : 500, cursor: 'pointer', fontSize: '0.72rem' }}
+                title={ollamaStatus.online ? "Local Ollama is Online and Connected" : "Local Ollama is Offline"}
+              >
+                🦙 Ollama {ollamaStatus.online ? '🟢' : '⚪'}
+              </button>
+            </div>
+
+            {engine === 'ollama' && ollamaStatus.models?.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <select
+                  value={ollamaModel}
+                  onChange={(e) => { setOllamaModel(e.target.value); localStorage.setItem('sentio_ollama_model', e.target.value); }}
+                  style={{ fontSize: '0.72rem', padding: '2px 6px', borderRadius: '4px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 600 }}
+                  title="Select Local Ollama Model"
+                >
+                  {ollamaStatus.models.map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name.includes('deepseek') ? '🧠 ' : '⚡ '} {m.name} ({m.size})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
           <div className="ai-chat-messages">
             {messages.map((m) => (
               <div key={m.id} className={`ai-msg-wrap ${m.role}`}>
-                <div className="ai-msg-bubble">{m.text}</div>
-                <span className="ai-msg-time">{m.time}</span>
+                <div className="ai-msg-bubble">
+                  {m.text}
+                  {m.thinking && (
+                    <div style={{ marginTop: '0.45rem', borderTop: '1px dashed #cbd5e1', paddingTop: '0.35rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedThinking((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
+                        style={{ border: 'none', background: 'transparent', color: '#6366f1', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                      >
+                        {expandedThinking[m.id] ? '▼ Hide DeepSeek Reasoning' : '💭 View DeepSeek Reasoning'}
+                      </button>
+                      {expandedThinking[m.id] && (
+                        <pre style={{ margin: '0.3rem 0 0 0', padding: '0.4rem', background: '#f1f5f9', borderRadius: '4px', fontSize: '0.7rem', color: '#475569', whiteSpace: 'pre-wrap', maxHeight: '180px', overflowY: 'auto' }}>
+                          {m.thinking}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+                  <span className="ai-msg-time">{m.time}</span>
+                  {m.source && (
+                    <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
+                      {m.source.includes('gemini') ? '✨ Gemini' : m.source.includes('ollama') ? `🦙 ${m.source.replace('local_ollama (', '').replace(')', '')}` : '⚡ Sentio Core'}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
             {isLoading && (

@@ -333,7 +333,10 @@ if engine is None:
                 department_name VARCHAR(100) DEFAULT 'AI & Data Science'
             );
         """))
-        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS idx_sections_class_sem ON sections (class_name, semester);"))
+        try:
+            conn.execute(text("CREATE INDEX IF NOT EXISTS idx_sections_class_sem ON sections (class_name, semester);"))
+        except Exception:
+            pass
 
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS course_offerings (

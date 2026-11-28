@@ -282,6 +282,10 @@ class BixiChatRequest(BaseModel):
     user: dict | None = None
     context: dict | None = None
     history: list[dict[str, str]] | None = None
+    engine: str | None = "auto"
+    ollama_model: str | None = None
+    engine: str | None = "auto"          # "gemini" | "ollama" | "auto"
+    ollama_model: str | None = None      # e.g. "deepseek-r1:latest", "qwen3:latest"
 
 
 def get_bixi_database_context(user_info: dict | None = None, user_msg: str = "") -> str:
@@ -616,12 +620,55 @@ async def bixi_status_endpoint():
     }
 
 
+@app.get("/api/ollama/status")
+async def get_ollama_status():
+    """Probe local Ollama daemon on http://localhost:11434 and return discovered models (deepseek-r1, qwen3, etc.)."""
+    import os
+    import httpx
+
+    base_url = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    try:
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            resp = await client.get(f"{base_url}/api/tags")
+            if resp.status_code == 200:
+                data = resp.json()
+                raw_models = data.get("models", [])
+                models_list = []
+                for m in raw_models:
+                    details = m.get("details", {})
+                    models_list.append({
+                        "name": m.get("name"),
+                        "size": f"{m.get('size', 0) / (1024**3):.1f} GB",
+                        "parameter_size": details.get("parameter_size", "8.2B"),
+                        "family": details.get("family", "qwen/deepseek"),
+                        "digest": (m.get("digest") or "")[:12],
+                    })
+                default_mod = "deepseek-r1:latest" if any(m["name"] == "deepseek-r1:latest" for m in models_list) else (models_list[0]["name"] if models_list else "deepseek-r1:latest")
+                return {
+                    "online": True,
+                    "url": base_url,
+                    "models": models_list,
+                    "default_model": default_mod,
+                    "count": len(models_list),
+                }
+    except Exception:
+        pass
+
+    return {
+        "online": False,
+        "url": base_url,
+        "models": [],
+        "default_model": "deepseek-r1:latest",
+        "count": 0,
+    }
+
+
 _BIXI_CACHE: dict[str, str] = {}
 
 
 @app.post("/api/bixi/chat")
 async def bixi_chat_endpoint(req: BixiChatRequest):
-    """Bixi AI Assistant chat endpoint with ultra-low latency response caching and intelligent fallback."""
+    """Bixi AI Assistant chat endpoint with ultra-low latency response caching, dual engine support (Gemini + Local Ollama), and intelligent fallback."""
     import os
     import hashlib
     from app.services.gemini_service import chat_with_bixi_gemini, get_gemini_api_key
@@ -632,53 +679,62 @@ async def bixi_chat_endpoint(req: BixiChatRequest):
         return {"reply": action_res["reply"], "source": "sentio_action_agent", "action": action_res.get("action")}
 
     msg_clean = req.message.strip().lower()
-    cache_key = hashlib.sha256(msg_clean.encode()).hexdigest()
+    cache_key = hashlib.sha256(f"{msg_clean}::{req.engine}::{req.ollama_model}".encode()).hexdigest()
     if cache_key in _BIXI_CACHE:
-        return {"reply": _BIXI_CACHE[cache_key], "source": "bixi_instant_cache"}
+        return {"reply": _BIXI_CACHE[cache_key], "source": "bixi_instant_cache", "engine": req.engine or "auto"}
 
     local_llm_url = os.getenv("LOCAL_LLM_URL", "http://localhost:11434/api/generate")
-    local_llm_model = os.getenv("LOCAL_LLM_MODEL", "qwen3:latest")
-    local_timeout = float(os.getenv("LOCAL_LLM_TIMEOUT", "30.0"))
-    prefer_local = os.getenv("PREFER_LOCAL_LLM", "false").lower() in ("1", "true", "yes")
+    selected_ollama_model = req.ollama_model or os.getenv("LOCAL_LLM_MODEL", "deepseek-r1:latest")
+    engine_choice = (req.engine or "auto").lower()
 
-    # 1. Local LLM as primary if PREFER_LOCAL_LLM is true
-    if prefer_local:
+    # 1. User explicitly requested Local Ollama
+    if engine_choice == "ollama":
         local_reply = await query_local_llm(
             url=local_llm_url,
-            model=local_llm_model,
+            model=selected_ollama_model,
             user_msg=req.message,
             user_info=req.user,
             history=req.history,
-            timeout_sec=local_timeout,
+            timeout_sec=35.0,
         )
         if local_reply:
             _BIXI_CACHE[cache_key] = local_reply
-            return {"reply": local_reply, "source": f"local_llm ({local_llm_model})"}
+            return {"reply": local_reply, "source": f"local_ollama ({selected_ollama_model})", "engine": "ollama"}
 
-    # 2. Cloud AI via Google Gemini (fast 2.5s ceiling)
-    gemini_reply = chat_with_bixi_gemini(
-        message=req.message,
-        user=req.user,
-        history=req.history,
-    )
-    if gemini_reply:
-        _BIXI_CACHE[cache_key] = gemini_reply
-        return {"reply": gemini_reply, "source": "gemini_grounded_ai"}
+    # 2. User explicitly requested Google Gemini
+    elif engine_choice == "gemini":
+        gemini_reply = chat_with_bixi_gemini(
+            message=req.message,
+            user=req.user,
+            history=req.history,
+        )
+        if gemini_reply:
+            _BIXI_CACHE[cache_key] = gemini_reply
+            return {"reply": gemini_reply, "source": "gemini_grounded_ai", "engine": "gemini"}
 
-    # 3. Fast probe for local LLM fallback (max 1.5s)
-    if not prefer_local:
+    # 3. Auto Mode: Gemini first if available (fastest cloud), then Local Ollama
+    else:
+        gemini_reply = chat_with_bixi_gemini(
+            message=req.message,
+            user=req.user,
+            history=req.history,
+        )
+        if gemini_reply:
+            _BIXI_CACHE[cache_key] = gemini_reply
+            return {"reply": gemini_reply, "source": "gemini_grounded_ai", "engine": "gemini"}
+
         try:
             local_reply = await query_local_llm(
                 url=local_llm_url,
-                model=local_llm_model,
+                model=selected_ollama_model,
                 user_msg=req.message,
                 user_info=req.user,
                 history=req.history,
-                timeout_sec=1.5,
+                timeout_sec=15.0,
             )
             if local_reply:
                 _BIXI_CACHE[cache_key] = local_reply
-                return {"reply": local_reply, "source": f"local_llm ({local_llm_model})"}
+                return {"reply": local_reply, "source": f"local_ollama ({selected_ollama_model})", "engine": "ollama"}
         except Exception:
             pass
 
