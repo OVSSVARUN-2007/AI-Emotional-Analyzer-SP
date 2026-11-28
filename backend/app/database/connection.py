@@ -107,11 +107,20 @@ if engine is None:
                 response_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 feedback_id INTEGER NOT NULL,
                 responder_name VARCHAR(100) NOT NULL,
+                responder_role VARCHAR(30) DEFAULT 'FACULTY',
                 response_text TEXT NOT NULL,
                 status VARCHAR(30) DEFAULT 'ACTION_TAKEN',
+                is_student_reply BOOLEAN DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
         """))
+        resp_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(feedback_responses)")).fetchall()]
+        for col_name, col_type in [
+            ("responder_role", "VARCHAR(30) DEFAULT 'FACULTY'"),
+            ("is_student_reply", "BOOLEAN DEFAULT 0"),
+        ]:
+            if col_name not in resp_cols:
+                conn.execute(text(f"ALTER TABLE feedback_responses ADD COLUMN {col_name} {col_type}"))
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS announcements (
                 announcement_id INTEGER PRIMARY KEY AUTOINCREMENT,

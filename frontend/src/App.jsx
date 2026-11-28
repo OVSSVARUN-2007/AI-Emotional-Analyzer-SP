@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Database,
   Download,
   Edit2,
   Eye,
@@ -51,6 +52,8 @@ import {
   PieChart,
   Filter,
   FileText,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import SpotlightCard from './SpotlightCard';
 import AnimatedCounter from './AnimatedCounter';
@@ -166,12 +169,759 @@ function SimpleCourseClarityBar({ courses = [], feedbacks = [] }) {
 
 
 // ═══════════════════════════════════════════════════════
-// LIGHTWEIGHT SVG STUDENT TREND TIMELINE CURVE
+// 5-CANONICAL EMOTION BREAKDOWN PROGRESS BAR
 // ═══════════════════════════════════════════════════════
+export function EmotionPercentagesBar({ breakdown, canonicalEmotion }) {
+  const emotionsList = [
+    { key: 'engaged', label: 'Engaged', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe', icon: '⚡' },
+    { key: 'satisfied', label: 'Satisfied', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0', icon: '✨' },
+    { key: 'neutral', label: 'Neutral', color: '#475569', bg: '#f8fafc', border: '#e2e8f0', icon: '⚖️' },
+    { key: 'confused', label: 'Confused', color: '#d97706', bg: '#fffbeb', border: '#fde68a', icon: '❓' },
+    { key: 'frustrated', label: 'Frustrated', color: '#dc2626', bg: '#fef2f2', border: '#fecaca', icon: '⚠️' },
+  ];
+
+  const canonicalKey = (canonicalEmotion || 'neutral').toLowerCase();
+  const data = breakdown || {
+    [canonicalKey]: 88,
+    engaged: canonicalKey === 'engaged' ? 88 : 3,
+    satisfied: canonicalKey === 'satisfied' ? 88 : 3,
+    neutral: canonicalKey === 'neutral' ? 88 : 2,
+    confused: canonicalKey === 'confused' ? 88 : 2,
+    frustrated: canonicalKey === 'frustrated' ? 88 : 2,
+  };
+
+  return (
+    <div style={{ marginTop: '0.6rem', marginBottom: '0.6rem', padding: '0.6rem 0.75rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          Emotions Breakdown
+        </span>
+        <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748b' }}>
+          5-Point Academic Spectrum
+        </span>
+      </div>
+
+      {/* Multi-segment stacked bar */}
+      <div style={{ height: '7px', borderRadius: '4px', overflow: 'hidden', display: 'flex', background: '#e2e8f0', marginBottom: '0.45rem' }}>
+        {emotionsList.map((e) => {
+          const pct = Math.max(0, Number(data[e.key]) || 0);
+          if (pct === 0) return null;
+          return (
+            <div
+              key={e.key}
+              style={{
+                width: `${pct}%`,
+                background: e.color,
+                transition: 'width 0.3s ease',
+              }}
+              title={`${e.label}: ${pct}%`}
+            />
+          );
+        })}
+      </div>
+
+      {/* 5 Emotion pills with percentages */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(76px, 1fr))', gap: '0.35rem' }}>
+        {emotionsList.map((e) => {
+          const pct = Math.max(0, Number(data[e.key]) || 0);
+          const isDominant = e.key === canonicalKey;
+          return (
+            <div
+              key={e.key}
+              style={{
+                padding: '0.25rem 0.35rem',
+                borderRadius: '6px',
+                background: isDominant ? e.bg : '#ffffff',
+                border: isDominant ? `1.5px solid ${e.border}` : '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                boxShadow: isDominant ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.68rem', color: isDominant ? e.color : '#64748b', fontWeight: isDominant ? 700 : 500 }}>
+                <span>{e.icon}</span>
+                <span>{e.label}</span>
+              </div>
+              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: isDominant ? e.color : '#0f172a', marginTop: '1px' }}>
+                {pct}%
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 // ═══════════════════════════════════════════════════════
-// MULTI-LINE WEEKLY EMOTION SHIFT TRAJECTORY CHART
+// STUDENT FEEDBACK CARD WITH RESPONSE & FOLLOW-UP CHECK-IN
 // ═══════════════════════════════════════════════════════
+export function StudentFeedbackCard({ fb, onReplySuccess, addToast, user }) {
+  const [replyText, setReplyText] = useState('');
+  const [selectedChip, setSelectedChip] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showInput, setShowInput] = useState(false);
+
+  const displayDate = formatFeedbackDate(fb.submitted_at || fb.created_at);
+  const hasFacultyResponse = Boolean(fb.action_taken || fb.faculty_response);
+  const studentReplies = fb.student_replies || [];
+
+  const quickChips = [
+    { label: '✅ Understood & Clear', val: 'Understood & Clear' },
+    { label: '👍 Helpful, Thank You!', val: 'Helpful, Thank You!' },
+    { label: '❓ Still Need 1 More Example', val: 'Still Need 1 More Example' },
+    { label: '🔄 Please Review in Next Class', val: 'Please Review in Next Class' },
+  ];
+
+  const handleSendReply = async () => {
+    if (!replyText.trim() && !selectedChip) {
+      addToast?.({ title: 'Input Required', message: 'Please select a check-in chip or write a reply message.', type: 'error' });
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`${API}/feedback/${fb.feedback_id}/student-reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          acknowledgement_type: selectedChip || 'Student Check-In',
+          reply_text: replyText.trim(),
+          student_name: user?.name || 'Alex K. (Student)',
+          student_id: user?.student_id || user?.user_id || 1,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to send check-in');
+      addToast?.({
+        title: 'Check-In Sent to Faculty',
+        message: 'Your instructor has been updated with your follow-up.',
+        type: 'success',
+      });
+      setReplyText('');
+      setSelectedChip('');
+      setShowInput(false);
+      onReplySuccess?.();
+    } catch (e) {
+      addToast?.({ title: 'Error', message: e.message, type: 'error' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="card feedback-card" style={{ marginBottom: '1rem', border: hasFacultyResponse ? '1px solid #bfdbfe' : undefined }}>
+      {/* Top Header */}
+      <div className="feedback-card-top">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <span className="course-tag">{fb.course_code}</span>
+          {fb.course_name && (
+            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#0f172a' }}>
+              {fb.course_name}
+            </span>
+          )}
+        </div>
+        <span className="feedback-meta">
+          <Clock size={12} /> {displayDate} · {fb.class_section}
+        </span>
+      </div>
+
+      {/* Student Original Comment */}
+      <p className="feedback-comment" style={{ marginTop: '0.4rem', marginBottom: '0.5rem' }}>
+        {fb.feedback_text}
+      </p>
+
+      {/* Status Badges */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+        <span
+          className={`sentiment-badge ${
+            fb.sentiment === 'POSITIVE' ? 'positive' : fb.sentiment === 'NEGATIVE' ? 'needs-clarity' : 'neutral'
+          }`}
+        >
+          {fb.sentiment === 'POSITIVE' ? 'Clear & Engaging' : fb.sentiment === 'NEGATIVE' ? 'Needs Clarification' : 'General Note'}
+        </span>
+
+        {hasFacultyResponse ? (
+          <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0284c7', background: '#e0f2fe', padding: '0.2rem 0.55rem', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <GraduationCap size={13} color="#0284c7" />
+            Instructor Responded
+          </span>
+        ) : (
+          <span style={{ fontSize: '0.74rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Clock size={12} /> Awaiting Instructor Recap
+          </span>
+        )}
+      </div>
+
+      {/* 5-Emotion Breakdown Percentages */}
+      <EmotionPercentagesBar
+        breakdown={fb.emotions_breakdown}
+        canonicalEmotion={fb.canonical_emotion || fb.emotion}
+      />
+
+      {/* Faculty Response Box */}
+      {hasFacultyResponse && (
+        <div style={{ marginTop: '0.5rem', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px', padding: '0.75rem 0.85rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem', flexWrap: 'wrap', gap: '0.25rem' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0369a1', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <GraduationCap size={15} color="#0284c7" />
+              {fb.responder_name ? `${fb.responder_name} (${fb.responder_role || 'Faculty'})` : 'Faculty / Instructor Response'}
+            </span>
+            <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
+              {formatFeedbackDate(fb.response_date || fb.faculty_response?.created_at)}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: '0.86rem', color: '#0c4a6e', lineHeight: 1.45, fontWeight: 500 }}>
+            {fb.action_taken || fb.faculty_response?.response_text}
+          </p>
+        </div>
+      )}
+
+      {/* Existing Student Follow-Up Replies */}
+      {studentReplies.map((r, i) => (
+        <div key={i} style={{ marginTop: '0.5rem', padding: '0.6rem 0.8rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', marginLeft: '0.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <CheckCircle2 size={13} color="#16a34a" /> Your Follow-up / Check-in
+            </span>
+            <span style={{ fontSize: '0.7rem', color: '#86efac' }}>
+              {formatFeedbackDate(r.created_at)}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: '0.83rem', color: '#14532d', lineHeight: 1.4 }}>
+            {r.response_text}
+          </p>
+        </div>
+      ))}
+
+      {/* Student Check-in / Reply Action Form */}
+      {hasFacultyResponse && (
+        <div style={{ marginTop: '0.65rem', padding: '0.65rem 0.75rem', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#334155' }}>
+              {studentReplies.length > 0 ? 'Send Another Follow-up / Clarification:' : 'Check In with Instructor:'}
+            </span>
+            {!showInput && (
+              <button
+                type="button"
+                onClick={() => setShowInput(true)}
+                style={{ fontSize: '0.72rem', color: '#2563eb', background: 'transparent', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              >
+                + Write custom reply
+              </button>
+            )}
+          </div>
+
+          {/* Quick Check-in Chips */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: showInput ? '0.5rem' : '0' }}>
+            {quickChips.map((chip) => (
+              <button
+                key={chip.val}
+                type="button"
+                onClick={() => {
+                  setSelectedChip(selectedChip === chip.val ? '' : chip.val);
+                  if (!showInput) setShowInput(true);
+                }}
+                style={{
+                  padding: '0.25rem 0.55rem',
+                  fontSize: '0.72rem',
+                  borderRadius: '12px',
+                  border: selectedChip === chip.val ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                  background: selectedChip === chip.val ? '#eff6ff' : '#f8fafc',
+                  color: selectedChip === chip.val ? '#1d4ed8' : '#475569',
+                  fontWeight: selectedChip === chip.val ? 700 : 500,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          {showInput && (
+            <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.45rem' }}>
+              <input
+                type="text"
+                placeholder={selectedChip ? `Add note with '${selectedChip}'...` : "Type a follow-up reply for your instructor..."}
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleSendReply(); }}
+                style={{
+                  flex: 1,
+                  padding: '0.4rem 0.65rem',
+                  fontSize: '0.8rem',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  outline: 'none',
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleSendReply}
+                disabled={isSubmitting}
+                style={{
+                  padding: '0.4rem 0.85rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  color: '#ffffff',
+                  background: '#2563eb',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                }}
+              >
+                {isSubmitting ? 'Sending...' : 'Send'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ═══════════════════════════════════════════════════════
+// SEMESTER TIMETABLE WEEKLY MATRIX SHEET
+// ═══════════════════════════════════════════════════════
+export function SemesterTimetableMatrix({ lectures = [], onReviewLecture }) {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const slots = [
+    { id: 'p1', label: 'Period 1', time: '09:30 AM - 10:30 AM' },
+    { id: 'p2', label: 'Period 2', time: '10:45 AM - 11:45 AM' },
+    { id: 'lunch', label: 'Break', time: '11:45 AM - 01:30 PM', isBreak: true },
+    { id: 'p3', label: 'Period 3', time: '01:30 PM - 02:30 PM' },
+    { id: 'p4', label: 'Period 4 / Lab', time: '02:00 PM - 04:00 PM' },
+  ];
+
+  const findLectureForSlot = (day, slot) => {
+    if (slot.isBreak) return null;
+    return lectures.find((l) => {
+      if (l.day_of_week !== day) return false;
+      const st = (l.start_time || '').toUpperCase();
+      if (slot.id === 'p1' && (st.includes('09:30') || st.includes('10:00'))) return true;
+      if (slot.id === 'p2' && (st.includes('10:45') || st.includes('11:00') || st.includes('11:15') || st.includes('11:30'))) return true;
+      if (slot.id === 'p3' && (st.includes('01:30') || st.includes('01:45') || (st.includes('02:00') && !l.lecture_type?.toLowerCase().includes('lab')))) return true;
+      if (slot.id === 'p4' && (st.includes('02:00') || st.includes('02:30') || st.includes('03:00'))) return true;
+      return false;
+    });
+  };
+
+  if (lectures.length === 0) {
+    return (
+      <div className="card empty-state" style={{ padding: '2rem', textAlign: 'center' }}>
+        <CalendarDays size={32} color="#94a3b8" style={{ margin: '0 auto 0.75rem auto' }} />
+        <h4 style={{ margin: '0 0 0.25rem 0', color: '#0f172a' }}>No Timetable Scheduled Yet</h4>
+        <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
+          No active lectures are scheduled for this semester. You can select another semester or enroll in an elective.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ overflowX: 'auto', background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+      <table style={{ width: '100%', minWidth: '820px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.82rem' }}>
+        <thead>
+          <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+            <th style={{ padding: '0.85rem 1rem', fontWeight: 700, color: '#475569', width: '110px' }}>Day</th>
+            {slots.map((s) => (
+              <th key={s.id} style={{ padding: '0.85rem 0.85rem', fontWeight: 700, color: '#334155', minWidth: s.isBreak ? '75px' : '160px' }}>
+                <div style={{ fontSize: '0.82rem' }}>{s.label}</div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 500, color: '#64748b' }}>{s.time}</div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((day) => (
+            <tr key={day} style={{ borderBottom: '1px solid #f1f5f9', verticalAlign: 'top' }}>
+              <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: '#0f172a', background: '#f8fafc', borderRight: '1px solid #f1f5f9' }}>
+                {day}
+              </td>
+              {slots.map((s) => {
+                if (s.isBreak) {
+                  return (
+                    <td key={s.id} style={{ padding: '0.85rem 0.5rem', background: '#fafafa', color: '#94a3b8', fontSize: '0.72rem', textAlign: 'center', borderRight: '1px solid #f1f5f9' }}>
+                      <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', letterSpacing: '0.15em' }}>
+                        LUNCH
+                      </span>
+                    </td>
+                  );
+                }
+                const lec = findLectureForSlot(day, s);
+                if (!lec) {
+                  return (
+                    <td key={s.id} style={{ padding: '0.65rem 0.65rem', borderRight: '1px solid #f8fafc' }}>
+                      <div style={{ padding: '0.75rem 0.5rem', borderRadius: '6px', border: '1px dashed #e2e8f0', textAlign: 'center', color: '#94a3b8', fontSize: '0.72rem' }}>
+                        Independent Study
+                      </div>
+                    </td>
+                  );
+                }
+                const isLab = (lec.lecture_type || '').toLowerCase() === 'lab';
+                const isSeminar = (lec.lecture_type || '').toLowerCase() === 'seminar' || (lec.lecture_type || '').toLowerCase() === 'project';
+                return (
+                  <td key={s.id} style={{ padding: '0.65rem 0.65rem', borderRight: '1px solid #f8fafc' }}>
+                    <div style={{
+                      padding: '0.65rem',
+                      borderRadius: '8px',
+                      background: isLab ? '#fdf4ff' : isSeminar ? '#fffbeb' : '#eff6ff',
+                      border: isLab ? '1px solid #f5d0fe' : isSeminar ? '1px solid #fde68a' : '1px solid #bfdbfe',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.25rem',
+                      height: '100%',
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.25rem' }}>
+                        <span style={{ fontWeight: 700, color: isLab ? '#86198f' : isSeminar ? '#92400e' : '#1d4ed8', fontSize: '0.78rem' }}>
+                          {lec.course_code}
+                        </span>
+                        <span style={{
+                          fontSize: '0.65rem',
+                          fontWeight: 700,
+                          padding: '0.1rem 0.35rem',
+                          borderRadius: '4px',
+                          background: isLab ? '#fae8ff' : isSeminar ? '#fef3c7' : '#dbeafe',
+                          color: isLab ? '#701a75' : isSeminar ? '#78350f' : '#1e40af'
+                        }}>
+                          {lec.lecture_type || 'Theory'}
+                        </span>
+                      </div>
+                      <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.76rem', lineHeight: 1.25 }}>
+                        {lec.course_name}
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.2rem', marginTop: 'auto' }}>
+                        <MapPin size={10} /> {lec.room_number || 'Hall 301'} · {lec.faculty_name || 'Faculty'}
+                      </div>
+                      {onReviewLecture && (
+                        <button
+                          type="button"
+                          onClick={() => onReviewLecture(lec)}
+                          style={{
+                            marginTop: '0.35rem',
+                            padding: '0.25rem 0.45rem',
+                            fontSize: '0.68rem',
+                            fontWeight: 600,
+                            borderRadius: '5px',
+                            background: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            color: '#2563eb',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.2rem',
+                          }}
+                        >
+                          <MessageSquarePlus size={11} /> Review Class
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+// LIVE DATABASE EXPLORER COMPONENT
+// ═══════════════════════════════════════════════════════
+export function LiveDatabaseExplorer({ addToast }) {
+  const [dbData, setDbData] = useState({ tables: [], selected_table: 'feedback', columns: [], rows: [] });
+  const [selectedTable, setSelectedTable] = useState('feedback');
+  const [loading, setLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [rowLimit, setRowLimit] = useState(50);
+
+  const fetchTableData = useCallback(async (table, limit = 50) => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/feedback/db-explorer?table_name=${encodeURIComponent(table)}&limit=${limit}`);
+      if (!res.ok) throw new Error('Failed to load database records');
+      const data = await res.json();
+      setDbData(data);
+      if (data.selected_table) setSelectedTable(data.selected_table);
+    } catch (e) {
+      addToast?.({ title: 'Database Error', message: e.message, type: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchTableData(selectedTable, rowLimit);
+  }, [fetchTableData, selectedTable, rowLimit]);
+
+  const handleSelectTable = (tName) => {
+    setSelectedTable(tName);
+    setSearchQuery('');
+  };
+
+  const filteredRows = useMemo(() => {
+    if (!searchQuery.trim()) return dbData.rows || [];
+    const q = searchQuery.toLowerCase();
+    return (dbData.rows || []).filter((row) =>
+      Object.values(row).some((val) => val !== null && val !== undefined && String(val).toLowerCase().includes(q))
+    );
+  }, [dbData.rows, searchQuery]);
+
+  const handleExportCSV = () => {
+    if (!filteredRows.length || !dbData.columns.length) {
+      addToast?.({ title: 'Export Notice', message: 'No records available to export.', type: 'info' });
+      return;
+    }
+    const headers = dbData.columns.map((c) => c.name);
+    const csvContent = [
+      headers.join(','),
+      ...filteredRows.map((row) =>
+        headers.map((h) => {
+          const val = row[h] === null || row[h] === undefined ? '' : String(row[h]).replace(/"/g, '""');
+          return `"${val}"`;
+        }).join(',')
+      ),
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `${selectedTable}_export_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    addToast?.({ title: 'CSV Exported', message: `Exported ${filteredRows.length} rows from table '${selectedTable}'.`, type: 'success' });
+  };
+
+  const totalSystemRecords = useMemo(() => {
+    return (dbData.tables || []).reduce((acc, t) => acc + (t.row_count || 0), 0);
+  }, [dbData.tables]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      {/* Overview Cards Banner */}
+      <div className="grid-3col">
+        <div className="card" style={{ padding: '1rem', background: '#ffffff' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Database Engine</span>
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#16a34a', background: '#dcfce7', padding: '0.15rem 0.45rem', borderRadius: '12px' }}>CONNECTED</span>
+          </div>
+          <h3 style={{ margin: '0.35rem 0 0.15rem 0', color: '#0f172a', fontSize: '1.2rem' }}>SQLite 3 (WAL Mode)</h3>
+          <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>student_feedback.db · Threadsafe Connection</p>
+        </div>
+
+        <div className="card" style={{ padding: '1rem', background: '#ffffff' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Schema Tables</span>
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#2563eb', background: '#eff6ff', padding: '0.15rem 0.45rem', borderRadius: '12px' }}>RELATIONAL</span>
+          </div>
+          <h3 style={{ margin: '0.35rem 0 0.15rem 0', color: '#0f172a', fontSize: '1.2rem' }}>{(dbData.tables || []).length} Active Tables</h3>
+          <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>Normalized academic, feedback & auth tables</p>
+        </div>
+
+        <div className="card" style={{ padding: '1rem', background: '#ffffff' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Total Live Records</span>
+            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#7c3aed', background: '#f5f3ff', padding: '0.15rem 0.45rem', borderRadius: '12px' }}>LIVE SYNC</span>
+          </div>
+          <h3 style={{ margin: '0.35rem 0 0.15rem 0', color: '#0f172a', fontSize: '1.2rem' }}>{totalSystemRecords.toLocaleString()} Total Rows</h3>
+          <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>Persisted submissions, models & audit logs</p>
+        </div>
+      </div>
+
+      {/* Main Table Explorer */}
+      <div className="card" style={{ padding: '1.25rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Database size={18} color="#2563eb" />
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>
+                Live Table: <code style={{ color: '#2563eb', background: '#eff6ff', padding: '0.1rem 0.45rem', borderRadius: '4px' }}>{selectedTable}</code>
+              </h3>
+            </div>
+            <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+              Real-time records directly queried from SQLite engine.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              placeholder={`Search ${selectedTable}...`}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{
+                padding: '0.35rem 0.65rem',
+                fontSize: '0.78rem',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                width: '180px',
+              }}
+            />
+            <button
+              type="button"
+              className="btn-header-action"
+              onClick={() => fetchTableData(selectedTable, rowLimit)}
+              disabled={loading}
+              style={{ fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <RotateCcw size={13} className={loading ? 'spin' : ''} />
+              {loading ? 'Refreshing...' : 'Refresh Live'}
+            </button>
+            <button
+              type="button"
+              className="btn-header-action"
+              onClick={handleExportCSV}
+              style={{ fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <Download size={13} /> Export CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Table Selector Pills */}
+        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.25rem', maxHeight: '110px', overflowY: 'auto', paddingBottom: '0.25rem' }}>
+          {(dbData.tables || []).map((t) => {
+            const isSel = t.table_name === selectedTable;
+            return (
+              <button
+                key={t.table_name}
+                type="button"
+                onClick={() => handleSelectTable(t.table_name)}
+                style={{
+                  padding: '0.3rem 0.6rem',
+                  fontSize: '0.74rem',
+                  fontWeight: isSel ? 700 : 500,
+                  borderRadius: '20px',
+                  border: isSel ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                  background: isSel ? '#eff6ff' : '#ffffff',
+                  color: isSel ? '#1d4ed8' : '#475569',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span>{t.table_name}</span>
+                <span
+                  style={{
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    padding: '0.05rem 0.35rem',
+                    borderRadius: '10px',
+                    background: isSel ? '#2563eb' : '#f1f5f9',
+                    color: isSel ? '#ffffff' : '#64748b',
+                  }}
+                >
+                  {t.row_count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Data Records Table */}
+        <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px', maxHeight: '460px', overflowY: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.78rem' }}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
+              <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1' }}>
+                {(dbData.columns || []).map((col) => (
+                  <th key={col.name} style={{ padding: '0.65rem 0.85rem', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <span>{col.name}</span>
+                      {col.is_pk && (
+                        <span style={{ fontSize: '0.6rem', fontWeight: 800, background: '#dbeafe', color: '#1e40af', padding: '0.05rem 0.25rem', borderRadius: '3px' }}>
+                          PK
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.65rem', fontWeight: 500, color: '#94a3b8' }}>{col.type}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRows.length === 0 ? (
+                <tr>
+                  <td colSpan={dbData.columns?.length || 1} style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>
+                    {searchQuery ? `No matching records found for query '${searchQuery}'` : 'Table is currently empty.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredRows.map((row, idx) => (
+                  <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9', background: idx % 2 === 0 ? '#ffffff' : '#fafafa' }}>
+                    {(dbData.columns || []).map((col) => {
+                      const val = row[col.name];
+                      const isNull = val === null || val === undefined;
+                      const valStr = isNull ? 'null' : String(val);
+
+                      let renderedVal = valStr;
+                      if (['ANALYZED', 'ACTION_TAKEN', 'STUDENT_REPLIED', 'RESOLVED', 'ACTIVE', 'SCHEDULED', 'POSITIVE'].includes(valStr)) {
+                        renderedVal = (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.4rem', borderRadius: '10px', background: '#dcfce7', color: '#15803d' }}>
+                            {valStr}
+                          </span>
+                        );
+                      } else if (['NEGATIVE', 'HIGH', 'HIGH_STRESS', 'PENDING', 'CRITICAL'].includes(valStr)) {
+                        renderedVal = (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.4rem', borderRadius: '10px', background: '#fee2e2', color: '#b91c1c' }}>
+                            {valStr}
+                          </span>
+                        );
+                      }
+
+                      return (
+                        <td
+                          key={col.name}
+                          style={{
+                            padding: '0.6rem 0.85rem',
+                            color: isNull ? '#cbd5e1' : '#1e293b',
+                            fontStyle: isNull ? 'italic' : 'normal',
+                            maxWidth: '320px',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: valStr.length > 50 ? 'normal' : 'nowrap',
+                            wordBreak: 'break-word',
+                          }}
+                          title={valStr}
+                        >
+                          {renderedVal}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Footer info */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem', fontSize: '0.75rem', color: '#64748b' }}>
+          <span>
+            Showing <strong>{filteredRows.length}</strong> of <strong>{dbData.row_count || 0}</strong> records in <code style={{ color: '#2563eb' }}>{selectedTable}</code>
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22c55e' }} />
+            Connected to <code>backend/database/student_feedback.db</code>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MultiEmotionWeeklyTrendChart({ timeline = [], totalEvaluated = 24, height = 210 }) {
   const [activeEmotions, setActiveEmotions] = useState({
     engaged: true,
@@ -826,6 +1576,839 @@ function FacultySubjectBreakdownCards({ subjects = [] }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+// FACULTY TEACHING ANALYTICS (SECTION-WISE & SUBJECT-WISE)
+// Designed from pedagogical classroom workflow & sketch
+// ═══════════════════════════════════════════════════════
+function FacultyTeachingAnalyticsWorkspace({
+  user,
+  token,
+  teachingAnalytics,
+  onRecordAction,
+  addToast,
+}) {
+  const [viewMode, setViewMode] = useState('section'); // 'section' | 'subject'
+  const [search, setSearch] = useState('');
+  const [expandedCard, setExpandedCard] = useState('Class 3A');
+  const [expandedFeedbacks, setExpandedFeedbacks] = useState({ 'Class 3A': true, 'Section D': true });
+  const [replyText, setReplyText] = useState({});
+  const [submittingReply, setSubmittingReply] = useState({});
+
+  const summary = teachingAnalytics?.summary || {
+    total_submissions: 63,
+    total_students: 299,
+    total_not_submitted: 236,
+    overall_clarity: 84,
+  };
+
+  const sections = teachingAnalytics?.sections || [];
+  const subjects = teachingAnalytics?.subjects || [];
+
+  const handleToggleFeedbacks = (key) => {
+    setExpandedFeedbacks((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSendClarification = async (feedbackId, sectionOrCourseName) => {
+    const text = replyText[feedbackId]?.trim();
+    if (!text) {
+      addToast?.({ title: 'Empty Response', message: 'Please type a clarification note before sending.', type: 'warning' });
+      return;
+    }
+    setSubmittingReply((prev) => ({ ...prev, [feedbackId]: true }));
+    try {
+      const res = await fetch(`${API}/feedback/${feedbackId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          response_text: text,
+          action_taken: text,
+          responder_name: user?.name || 'Faculty In-Charge',
+          responder_role: 'FACULTY',
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to record response');
+      addToast?.({
+        title: 'Clarification Broadcasted',
+        message: `Response saved for students in ${sectionOrCourseName}.`,
+        type: 'success',
+      });
+      setReplyText((prev) => ({ ...prev, [feedbackId]: '' }));
+      if (onRecordAction) onRecordAction(feedbackId);
+    } catch (e) {
+      addToast?.({ title: 'Error', message: e.message, type: 'error' });
+    } finally {
+      setSubmittingReply((prev) => ({ ...prev, [feedbackId]: false }));
+    }
+  };
+
+  const filteredSections = sections.filter((s) => {
+    const q = search.toLowerCase().trim();
+    return !q || s.section_name.toLowerCase().includes(q);
+  });
+
+  const filteredSubjects = subjects.filter((s) => {
+    const q = search.toLowerCase().trim();
+    return (
+      !q ||
+      s.course_code.toLowerCase().includes(q) ||
+      s.course_name.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      {/* Top Banner / Header & View Switcher */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+        <div>
+          <h2 style={{ margin: '0 0 0.25rem 0', fontSize: '1.35rem', color: '#0f172a', fontWeight: 800 }}>
+            Overall Analytics
+          </h2>
+          <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
+            Section-wise & Subject-wise student feedback tracking, sentiment & emotion diagnostics.
+          </p>
+        </div>
+
+        {/* View Mode Toggle Buttons */}
+        <div style={{ display: 'flex', background: '#f1f5f9', padding: '0.25rem', borderRadius: '10px', gap: '0.25rem' }}>
+          <button
+            type="button"
+            onClick={() => { setViewMode('section'); setExpandedCard(null); }}
+            style={{
+              padding: '0.45rem 1rem',
+              borderRadius: '8px',
+              border: 'none',
+              background: viewMode === 'section' ? '#2563eb' : 'transparent',
+              color: viewMode === 'section' ? '#ffffff' : '#64748b',
+              fontWeight: 700,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              boxShadow: viewMode === 'section' ? '0 2px 4px rgba(37,99,235,0.2)' : 'none',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <Layers size={15} /> By Section
+          </button>
+          <button
+            type="button"
+            onClick={() => { setViewMode('subject'); setExpandedCard(null); }}
+            style={{
+              padding: '0.45rem 1rem',
+              borderRadius: '8px',
+              border: 'none',
+              background: viewMode === 'subject' ? '#2563eb' : 'transparent',
+              color: viewMode === 'subject' ? '#ffffff' : '#64748b',
+              fontWeight: 700,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              boxShadow: viewMode === 'subject' ? '0 2px 4px rgba(37,99,235,0.2)' : 'none',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <BookOpen size={15} /> By Subject
+          </button>
+        </div>
+      </div>
+
+      {/* Summary Metrics Row */}
+      <div className="metrics-row">
+        <div className="card metric-card">
+          <span className="metric-label">Total Submissions</span>
+          <div className="metric-number emerald">
+            <AnimatedCounter value={summary.total_submissions} />
+          </div>
+          <span className="metric-caption">Student reviews recorded</span>
+        </div>
+        <div className="card metric-card">
+          <span className="metric-label">Enrolled Students</span>
+          <div className="metric-number">
+            <AnimatedCounter value={summary.total_students} />
+          </div>
+          <span className="metric-caption">Total cohort size</span>
+        </div>
+        <div className="card metric-card">
+          <span className="metric-label">Not Submitted (Pending)</span>
+          <div className="metric-number amber">
+            <AnimatedCounter value={summary.total_not_submitted} />
+          </div>
+          <span className="metric-caption">Awaiting feedback input</span>
+        </div>
+        <div className="card metric-card">
+          <span className="metric-label">Overall Clarity Index</span>
+          <div className="metric-number emerald">
+            <AnimatedCounter value={summary.overall_clarity} suffix="%" />
+          </div>
+          <span className="metric-caption">Positive & satisfied sentiment</span>
+        </div>
+      </div>
+
+      {/* Search Input Bar */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="search-input-box" style={{ maxWidth: '380px', width: '100%' }}>
+          <Search size={15} style={{ color: '#94a3b8' }} />
+          <input
+            type="text"
+            placeholder={viewMode === 'section' ? 'Search sections (e.g. Section A, Class 3A)...' : 'Search subjects (e.g. AI501, CS201)...'}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
+          Showing {viewMode === 'section' ? `${filteredSections.length} Sections` : `${filteredSubjects.length} Subjects`}
+        </span>
+      </div>
+
+      {/* LIST OF ACCORDION CARDS */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        {viewMode === 'section' &&
+          filteredSections.map((sec) => {
+            const isExpanded = expandedCard === sec.section_name;
+            const feedsOpen = expandedFeedbacks[sec.section_name];
+
+            return (
+              <div
+                key={sec.section_name}
+                className="card"
+                style={{
+                  padding: '1.1rem 1.25rem',
+                  border: isExpanded ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                  boxShadow: isExpanded ? '0 4px 12px rgba(37,99,235,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                  transition: 'all 0.2s ease',
+                  background: '#ffffff',
+                }}
+              >
+                {/* Header row: Clickable to expand */}
+                <div
+                  onClick={() => setExpandedCard(isExpanded ? null : sec.section_name)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '10px',
+                        background: '#eff6ff',
+                        color: '#2563eb',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 800,
+                        fontSize: '0.95rem',
+                      }}
+                    >
+                      {sec.section_name.charAt(0)}
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>{sec.section_name}</strong>
+                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: '#f1f5f9', color: '#475569', fontWeight: 700 }}>
+                          Section
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                        Cohort: {sec.total_students} Enrolled Students
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Submission and Clarity Counters from Photo */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: '#ecfdf5',
+                        color: '#059669',
+                        border: '1px solid #a7f3d0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <CheckCircle2 size={12} /> {sec.submissions} Submissions
+                    </span>
+
+                    <span
+                      style={{
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: sec.not_submitted > 0 ? '#fffbeb' : '#f1f5f9',
+                        color: sec.not_submitted > 0 ? '#d97706' : '#64748b',
+                        border: sec.not_submitted > 0 ? '1px solid #fde68a' : '1px solid #e2e8f0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <Clock size={12} /> {sec.not_submitted} Not Submitted
+                    </span>
+
+                    <span
+                      style={{
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: '#eff6ff',
+                        color: '#2563eb',
+                        border: '1px solid #bfdbfe',
+                      }}
+                    >
+                      {sec.overall_clarity}% Clarity
+                    </span>
+
+                    <div style={{ color: '#94a3b8', marginLeft: '0.5rem' }}>
+                      {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                    </div>
+                  </div>
+                </div>
+
+                {/* EXPANDED CONTENT: All Sentiment & Emotion Analysis */}
+                {isExpanded && (
+                  <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid #f1f5f9' }}>
+                    <div style={{ marginBottom: '1rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        Particular Section Analysis of Sentiment & Emotion
+                      </span>
+                    </div>
+
+                    {/* 1. Sentiment Multi-Segment Bar */}
+                    <div style={{ background: '#f8fafc', padding: '0.85rem 1rem', borderRadius: '10px', marginBottom: '1rem', border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.8rem', fontWeight: 600 }}>
+                        <span>Sentiment Distribution</span>
+                        <span>
+                          <strong style={{ color: '#059669' }}>{sec.sentiment_breakdown.positive}% Positive</strong>
+                          {' · '}
+                          <strong style={{ color: '#64748b' }}>{sec.sentiment_breakdown.neutral}% Neutral</strong>
+                          {' · '}
+                          <strong style={{ color: '#dc2626' }}>{sec.sentiment_breakdown.negative}% Needs Clarity</strong>
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', height: '10px', borderRadius: '9999px', overflow: 'hidden', background: '#e2e8f0' }}>
+                        <div style={{ width: `${sec.sentiment_breakdown.positive}%`, background: '#10b981' }} title={`Positive: ${sec.sentiment_breakdown.positive}%`} />
+                        <div style={{ width: `${sec.sentiment_breakdown.neutral}%`, background: '#94a3b8' }} title={`Neutral: ${sec.sentiment_breakdown.neutral}%`} />
+                        <div style={{ width: `${sec.sentiment_breakdown.negative}%`, background: '#ef4444' }} title={`Needs Clarity: ${sec.sentiment_breakdown.negative}%`} />
+                      </div>
+                    </div>
+
+                    {/* 2. 5-Class Canonical Emotion Percentages Grid */}
+                    <div style={{ marginBottom: '1rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                        5-Class Emotion Taxonomy Breakdown
+                      </span>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.6rem', marginTop: '0.4rem' }}>
+                        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#16a34a' }}>🌟 Engaged</span>
+                          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d' }}>{sec.emotion_breakdown.engaged}%</div>
+                        </div>
+                        <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2563eb' }}>😊 Satisfied</span>
+                          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8' }}>{sec.emotion_breakdown.satisfied}%</div>
+                        </div>
+                        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>😐 Neutral</span>
+                          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#334155' }}>{sec.emotion_breakdown.neutral}%</div>
+                        </div>
+                        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#d97706' }}>🤔 Confused</span>
+                          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#b45309' }}>{sec.emotion_breakdown.confused}%</div>
+                        </div>
+                        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#dc2626' }}>⚠️ Frustrated</span>
+                          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#b91c1c' }}>{sec.emotion_breakdown.frustrated}%</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3. Pedagogical Aspect Ratings */}
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                        Pedagogical Aspect Health
+                      </span>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.6rem', marginTop: '0.4rem' }}>
+                        <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+                            <span>Concept Clarity</span>
+                            <strong>{sec.aspects.concept_clarity}%</strong>
+                          </div>
+                          <div style={{ height: '4px', background: '#e2e8f0', borderRadius: '9999px', marginTop: '4px' }}>
+                            <div style={{ width: `${sec.aspects.concept_clarity}%`, height: '100%', background: '#10b981', borderRadius: '9999px' }} />
+                          </div>
+                        </div>
+                        <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+                            <span>Pacing & Speed</span>
+                            <strong>{sec.aspects.pacing_speed}%</strong>
+                          </div>
+                          <div style={{ height: '4px', background: '#e2e8f0', borderRadius: '9999px', marginTop: '4px' }}>
+                            <div style={{ width: `${sec.aspects.pacing_speed}%`, height: '100%', background: '#3b82f6', borderRadius: '9999px' }} />
+                          </div>
+                        </div>
+                        <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+                            <span>Learning Materials</span>
+                            <strong>{sec.aspects.learning_materials}%</strong>
+                          </div>
+                          <div style={{ height: '4px', background: '#e2e8f0', borderRadius: '9999px', marginTop: '4px' }}>
+                            <div style={{ width: `${sec.aspects.learning_materials}%`, height: '100%', background: '#8b5cf6', borderRadius: '9999px' }} />
+                          </div>
+                        </div>
+                        <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+                            <span>Doubt Resolution</span>
+                            <strong>{sec.aspects.doubt_resolution}%</strong>
+                          </div>
+                          <div style={{ height: '4px', background: '#e2e8f0', borderRadius: '9999px', marginTop: '4px' }}>
+                            <div style={{ width: `${sec.aspects.doubt_resolution}%`, height: '100%', background: '#06b6d4', borderRadius: '9999px' }} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4. "View All Feedbacks" option from sketch */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFeedbacks(sec.section_name)}
+                        style={{
+                          padding: '0.45rem 0.9rem',
+                          borderRadius: '8px',
+                          border: '1px solid #2563eb',
+                          background: feedsOpen ? '#eff6ff' : '#ffffff',
+                          color: '#2563eb',
+                          fontWeight: 700,
+                          fontSize: '0.8rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                        }}
+                      >
+                        <MessageSquare size={14} />
+                        {feedsOpen ? 'Hide Section Feedbacks' : `View Section Feedbacks (${sec.feedbacks.length})`}
+                      </button>
+
+                      {feedsOpen && (
+                        <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                          {sec.feedbacks.length === 0 ? (
+                            <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '8px', textAlign: 'center', color: '#64748b', fontSize: '0.85rem' }}>
+                              No feedbacks submitted yet for {sec.section_name}.
+                            </div>
+                          ) : (
+                            sec.feedbacks.map((fb) => (
+                              <div
+                                key={fb.feedback_id}
+                                style={{
+                                  background: '#f8fafc',
+                                  padding: '0.85rem 1rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid #e2e8f0',
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <span style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>{fb.course_code}</span>
+                                    <span style={{ fontSize: '0.72rem', color: '#64748b' }}>({fb.course_name})</span>
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <span
+                                      style={{
+                                        fontSize: '0.7rem',
+                                        padding: '1px 6px',
+                                        borderRadius: '4px',
+                                        fontWeight: 700,
+                                        background: fb.sentiment === 'POSITIVE' ? '#dcfce7' : (fb.sentiment === 'NEUTRAL' ? '#f1f5f9' : '#fee2e2'),
+                                        color: fb.sentiment === 'POSITIVE' ? '#166534' : (fb.sentiment === 'NEUTRAL' ? '#475569' : '#991b1b'),
+                                      }}
+                                    >
+                                      {fb.sentiment}
+                                    </span>
+                                    <span
+                                      style={{
+                                        fontSize: '0.7rem',
+                                        padding: '1px 6px',
+                                        borderRadius: '4px',
+                                        fontWeight: 700,
+                                        background: '#eff6ff',
+                                        color: '#1d4ed8',
+                                      }}
+                                    >
+                                      {fb.emotion}
+                                    </span>
+                                    <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>{fb.submitted_at}</span>
+                                  </div>
+                                </div>
+
+                                <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#1e293b', lineHeight: 1.4 }}>
+                                  “{fb.feedback_text}”
+                                </p>
+
+                                {/* Faculty Response block */}
+                                {fb.response_text ? (
+                                  <div style={{ background: '#ecfdf5', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #a7f3d0', fontSize: '0.78rem', color: '#065f46' }}>
+                                    <strong>Your Response / Action:</strong> {fb.response_text}
+                                  </div>
+                                ) : (
+                                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.4rem' }}>
+                                    <input
+                                      type="text"
+                                      placeholder="Type a recap note, reply, or clarification for this student..."
+                                      value={replyText[fb.feedback_id] || ''}
+                                      onChange={(e) => setReplyText({ ...replyText, [fb.feedback_id]: e.target.value })}
+                                      style={{
+                                        flex: 1,
+                                        fontSize: '0.78rem',
+                                        padding: '0.35rem 0.6rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid #cbd5e1',
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendClarification(fb.feedback_id, sec.section_name)}
+                                      disabled={submittingReply[fb.feedback_id]}
+                                      style={{
+                                        padding: '0.35rem 0.75rem',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 700,
+                                        borderRadius: '6px',
+                                        border: 'none',
+                                        background: '#2563eb',
+                                        color: '#ffffff',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      {submittingReply[fb.feedback_id] ? 'Saving...' : 'Respond'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+        {/* BY SUBJECT CARDS */}
+        {viewMode === 'subject' &&
+          filteredSubjects.map((sub) => {
+            const isExpanded = expandedCard === sub.course_code;
+            const feedsOpen = expandedFeedbacks[sub.course_code];
+
+            return (
+              <div
+                key={sub.course_code}
+                className="card"
+                style={{
+                  padding: '1.1rem 1.25rem',
+                  border: isExpanded ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                  boxShadow: isExpanded ? '0 4px 12px rgba(37,99,235,0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
+                  transition: 'all 0.2s ease',
+                  background: '#ffffff',
+                }}
+              >
+                <div
+                  onClick={() => setExpandedCard(isExpanded ? null : sub.course_code)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '10px',
+                        background: '#f0fdf4',
+                        color: '#059669',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 800,
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      {sub.course_code.slice(0, 2)}
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>{sub.course_code}</strong>
+                        <span style={{ fontSize: '0.85rem', color: '#334155', fontWeight: 600 }}>{sub.course_name}</span>
+                      </div>
+                      <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                        Sections: {sub.sections?.join(', ') || 'Section A'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: '#ecfdf5',
+                        color: '#059669',
+                        border: '1px solid #a7f3d0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <CheckCircle2 size={12} /> {sub.submissions} Submissions
+                    </span>
+
+                    <span
+                      style={{
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: sub.not_submitted > 0 ? '#fffbeb' : '#f1f5f9',
+                        color: sub.not_submitted > 0 ? '#d97706' : '#64748b',
+                        border: sub.not_submitted > 0 ? '1px solid #fde68a' : '1px solid #e2e8f0',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <Clock size={12} /> {sub.not_submitted} Not Submitted
+                    </span>
+
+                    <span
+                      style={{
+                        padding: '0.25rem 0.65rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: '#eff6ff',
+                        color: '#2563eb',
+                        border: '1px solid #bfdbfe',
+                      }}
+                    >
+                      {sub.overall_clarity}% Clarity
+                    </span>
+
+                    <div style={{ color: '#94a3b8', marginLeft: '0.5rem' }}>
+                      {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                    </div>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid #f1f5f9' }}>
+                    <div style={{ marginBottom: '1rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase' }}>
+                        Subject Teaching Diagnostics & Emotion Distribution
+                      </span>
+                    </div>
+
+                    <div style={{ background: '#f8fafc', padding: '0.85rem 1rem', borderRadius: '10px', marginBottom: '1rem', border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.8rem', fontWeight: 600 }}>
+                        <span>Subject Sentiment Breakdown</span>
+                        <span>
+                          <strong style={{ color: '#059669' }}>{sub.sentiment_breakdown.positive}% Positive</strong>
+                          {' · '}
+                          <strong style={{ color: '#64748b' }}>{sub.sentiment_breakdown.neutral}% Neutral</strong>
+                          {' · '}
+                          <strong style={{ color: '#dc2626' }}>{sub.sentiment_breakdown.negative}% Needs Clarity</strong>
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', height: '10px', borderRadius: '9999px', overflow: 'hidden', background: '#e2e8f0' }}>
+                        <div style={{ width: `${sub.sentiment_breakdown.positive}%`, background: '#10b981' }} />
+                        <div style={{ width: `${sub.sentiment_breakdown.neutral}%`, background: '#94a3b8' }} />
+                        <div style={{ width: `${sub.sentiment_breakdown.negative}%`, background: '#ef4444' }} />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.6rem', marginBottom: '1rem' }}>
+                      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#16a34a' }}>🌟 Engaged</span>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d' }}>{sub.emotion_breakdown.engaged}%</div>
+                      </div>
+                      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2563eb' }}>😊 Satisfied</span>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8' }}>{sub.emotion_breakdown.satisfied}%</div>
+                      </div>
+                      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>😐 Neutral</span>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#334155' }}>{sub.emotion_breakdown.neutral}%</div>
+                      </div>
+                      <div style={{ background: '#fffbeb', border: '1px solid #fde68a', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#d97706' }}>🤔 Confused</span>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#b45309' }}>{sub.emotion_breakdown.confused}%</div>
+                      </div>
+                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '0.6rem 0.75rem', borderRadius: '8px' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#dc2626' }}>⚠️ Frustrated</span>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#b91c1c' }}>{sub.emotion_breakdown.frustrated}%</div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFeedbacks(sub.course_code)}
+                      style={{
+                        padding: '0.45rem 0.9rem',
+                        borderRadius: '8px',
+                        border: '1px solid #2563eb',
+                        background: feedsOpen ? '#eff6ff' : '#ffffff',
+                        color: '#2563eb',
+                        fontWeight: 700,
+                        fontSize: '0.8rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      <MessageSquare size={14} />
+                      {feedsOpen ? 'Hide Subject Feedbacks' : `View Subject Feedbacks (${sub.feedbacks.length})`}
+                    </button>
+
+                    {feedsOpen && (
+                      <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                        {sub.feedbacks.length === 0 ? (
+                          <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '8px', textAlign: 'center', color: '#64748b', fontSize: '0.85rem' }}>
+                            No feedbacks submitted yet for {sub.course_code}.
+                          </div>
+                        ) : (
+                          sub.feedbacks.map((fb) => (
+                            <div
+                              key={fb.feedback_id}
+                              style={{
+                                background: '#f8fafc',
+                                padding: '0.85rem 1rem',
+                                borderRadius: '8px',
+                                border: '1px solid #e2e8f0',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                <span style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>{fb.class_section}</span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                  <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', fontWeight: 700, background: fb.sentiment === 'POSITIVE' ? '#dcfce7' : '#fee2e2', color: fb.sentiment === 'POSITIVE' ? '#166534' : '#991b1b' }}>{fb.sentiment}</span>
+                                  <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '4px', fontWeight: 700, background: '#eff6ff', color: '#1d4ed8' }}>{fb.emotion}</span>
+                                  <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>{fb.submitted_at}</span>
+                                </div>
+                              </div>
+                              <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#1e293b' }}>“{fb.feedback_text}”</p>
+                              {fb.response_text ? (
+                                <div style={{ background: '#ecfdf5', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #a7f3d0', fontSize: '0.78rem', color: '#065f46' }}>
+                                  <strong>Your Response:</strong> {fb.response_text}
+                                </div>
+                              ) : (
+                                <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.4rem' }}>
+                                  <input
+                                    type="text"
+                                    placeholder="Type a clarification or recap note..."
+                                    value={replyText[fb.feedback_id] || ''}
+                                    onChange={(e) => setReplyText({ ...replyText, [fb.feedback_id]: e.target.value })}
+                                    style={{ flex: 1, fontSize: '0.78rem', padding: '0.35rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendClarification(fb.feedback_id, sub.course_code)}
+                                    disabled={submittingReply[fb.feedback_id]}
+                                    style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', fontWeight: 700, borderRadius: '6px', border: 'none', background: '#2563eb', color: '#ffffff', cursor: 'pointer' }}
+                                  >
+                                    {submittingReply[fb.feedback_id] ? 'Saving...' : 'Respond'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+      </div>
+    </div>
+  );
+}
+
+function FacultyScheduleView({ adminLectures = [], user }) {
+  const myLectures = adminLectures.filter(
+    (l) => !l.faculty_name || l.faculty_name.toLowerCase().includes('sharma') || (user?.name && l.faculty_name.toLowerCase().includes(user.name.toLowerCase()))
+  );
+  const displayList = myLectures.length > 0 ? myLectures : adminLectures.slice(0, 8);
+
+  return (
+    <div className="card" style={{ padding: '1.25rem' }}>
+      <div style={{ marginBottom: '1.25rem' }}>
+        <h3 style={{ margin: '0 0 0.25rem 0', color: '#0f172a' }}>My Teaching Lecture Schedule</h3>
+        <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
+          Weekly recurring lectures, section allocations, and assigned lecture halls for your courses.
+        </p>
+      </div>
+
+      <div className="table-wrap">
+        <table className="simple-table">
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Time Slot</th>
+              <th>Course</th>
+              <th>Section</th>
+              <th>Room</th>
+              <th>Type</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {displayList.map((lec, idx) => (
+              <tr key={lec.lecture_id || idx}>
+                <td><strong>{lec.day_of_week}</strong></td>
+                <td><span style={{ fontSize: '0.8rem', color: '#2563eb', fontWeight: 600 }}>{lec.start_time} - {lec.end_time}</span></td>
+                <td>
+                  <strong>{lec.course_code}</strong>
+                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{lec.course_name}</div>
+                </td>
+                <td><span className="sentiment-badge neutral">{lec.class_section}</span></td>
+                <td><span style={{ fontWeight: 600 }}>{lec.room_number || 'Hall 301'}</span></td>
+                <td>{lec.lecture_type || 'Theory'}</td>
+                <td><span className="badge badge-success" style={{ background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0' }}>Scheduled</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -3706,7 +5289,7 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
   const [studentLectures, setStudentLectures] = useState([]);
   const cohort = useMemo(() => getStudentCohortFromEnrollment(user?.roll_no), [user?.roll_no]);
   const [studentSelectedSem, setStudentSelectedSem] = useState(() => user.semester || cohort.semester);
-  const [showRecentSubmissions, setShowRecentSubmissions] = useState(false);
+  const [showRecentSubmissions, setShowRecentSubmissions] = useState(true);
 
   useEffect(() => {
     if (user?.roll_no) {
@@ -3716,6 +5299,18 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
   }, [user?.roll_no]);
   const [studentDayFilter, setStudentDayFilter] = useState('ALL');
   const [coursesViewTab, setCoursesViewTab] = useState('timetable'); // 'timetable' | 'catalog' | 'mentors'
+  const [timetableViewMode, setTimetableViewMode] = useState('matrix'); // 'matrix' | 'cards'
+
+  const todayDayName = useMemo(() => {
+    const d = new Date().getDay();
+    const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return names[d] || 'Monday';
+  }, []);
+
+  const todayLectures = useMemo(() => {
+    const list = studentLectures.filter((l) => l.day_of_week === todayDayName);
+    return list.length > 0 ? list : studentLectures.filter((l) => l.day_of_week === 'Monday');
+  }, [studentLectures, todayDayName]);
   const [mentors, setMentors] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [communityPosts, setCommunityPosts] = useState([]);
@@ -4087,7 +5682,7 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
             className={`nav-item ${activeTab === 'courses' ? 'active' : ''}`}
             onClick={() => { setActiveTab('courses'); setMobileMenuOpen(false); }}
           >
-            <CalendarDays size={18} /> Schedule & Courses
+            <CalendarDays size={18} /> Semester Timetable
           </button>
           <button
             type="button"
@@ -4213,6 +5808,82 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
         {/* 1. TAB: SUBMIT FEEDBACK */}
         {activeTab === 'submit' && (
           <div className="tab-pane">
+            {/* Quick Today's Classes & Semester Timetable Strip */}
+            <div className="card" style={{ marginBottom: '1.25rem', padding: '0.85rem 1rem', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <CalendarDays size={16} color="#2563eb" />
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>
+                    Today's Schedule · Semester {studentSelectedSem || 5} ({todayDayName})
+                  </span>
+                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                    · {todayLectures.length} classes
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('courses'); setCoursesViewTab('timetable'); }}
+                  style={{ fontSize: '0.74rem', color: '#2563eb', background: 'transparent', border: 'none', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                >
+                  Full Semester Timetable <ChevronRight size={13} />
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.6rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
+                {todayLectures.length === 0 ? (
+                  <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                    No lectures scheduled for today. You can select any enrolled course in the form below to share feedback.
+                  </span>
+                ) : (
+                  todayLectures.map((lec) => (
+                    <div
+                      key={lec.lecture_id}
+                      style={{
+                        minWidth: '220px',
+                        padding: '0.6rem 0.75rem',
+                        background: '#ffffff',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.2rem',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#2563eb' }}>{lec.course_code}</span>
+                        <span style={{ fontSize: '0.68rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                          <Clock size={10} /> {lec.start_time}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {lec.course_name}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.25rem' }}>
+                        <span style={{ fontSize: '0.68rem', color: '#64748b' }}>{lec.room_number || 'Hall 301'}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleReviewClass(lec)}
+                          style={{
+                            padding: '0.2rem 0.5rem',
+                            fontSize: '0.68rem',
+                            fontWeight: 600,
+                            color: '#2563eb',
+                            background: '#eff6ff',
+                            border: '1px solid #bfdbfe',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Feedback
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
             <div className={showRecentSubmissions ? "grid-2col" : ""} style={!showRecentSubmissions ? { maxWidth: '760px', margin: '0 auto' } : {}}>
               {/* Submission Form Card */}
               <div className="card">
@@ -4234,7 +5905,7 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
                       flexShrink: 0,
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.35rem',
+                      gap: '0.4rem',
                       padding: '0.35rem 0.65rem',
                       borderRadius: '8px',
                       fontSize: '0.78rem',
@@ -4247,7 +5918,12 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
                     }}
                   >
                     <Clock size={14} color={showRecentSubmissions ? '#2563eb' : '#64748b'} />
-                    <span>{showRecentSubmissions ? 'Hide Recent' : 'Recent Submissions'}</span>
+                    <span>{showRecentSubmissions ? 'Hide Submissions' : `Submissions (${feedbacks.length})`}</span>
+                    {feedbacks.filter((f) => f.action_taken || f.faculty_response).length > 0 && (
+                      <span style={{ background: '#10b981', color: '#ffffff', fontSize: '0.66rem', padding: '0.1rem 0.4rem', borderRadius: '999px', fontWeight: 700 }}>
+                        {feedbacks.filter((f) => f.action_taken || f.faculty_response).length} Responded
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -4431,10 +6107,10 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
                     <div>
                       <h3 style={{ margin: '0 0 0.25rem 0', fontSize: '1.15rem', color: '#0f172a' }}>
-                        Recent Submissions
+                        Recent Submissions & Instructor Responses ({feedbacks.length})
                       </h3>
                       <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
-                        Track responses and clarifications provided by your instructors.
+                        View emotional spectrum analysis, check instructor clarifications, and check in.
                       </p>
                     </div>
                     <button
@@ -4452,49 +6128,18 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
                       <p>No feedback submitted yet. Share your thoughts using the form!</p>
                     </div>
                   ) : (
-                    <div className="feedback-list" style={{ maxHeight: '480px', overflowY: 'auto' }}>
-                      {feedbacks.slice(0, 10).map((fb) => {
-                        const displayDate = formatFeedbackDate(fb.submitted_at || fb.created_at);
-                        return (
-                          <div key={fb.feedback_id} className="card feedback-card">
-                            <div className="feedback-card-top">
-                              <span className="course-tag">{fb.course_code}</span>
-                              <span className="feedback-meta">
-                                <Clock size={12} /> {displayDate}
-                              </span>
-                            </div>
-
-                        <p className="feedback-comment">{fb.feedback_text}</p>
-
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                          <span
-                            className={`sentiment-badge ${
-                              fb.sentiment === 'POSITIVE' ? 'positive' : fb.sentiment === 'NEGATIVE' ? 'needs-clarity' : 'neutral'
-                            }`}
-                          >
-                            {fb.sentiment === 'POSITIVE' ? 'Clear & Engaging' : fb.sentiment === 'NEGATIVE' ? 'Needs Clarification' : 'General Note'}
-                          </span>
-
-                          {fb.action_taken && (
-                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#059669', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                              <CheckCircle2 size={13} /> Instructor Responded
-                            </span>
-                          )}
-                        </div>
-
-                        {fb.action_taken && (
-                          <div className="faculty-response-box">
-                            <span className="response-header">
-                              <MessageSquare size={12} /> Instructor Response:
-                            </span>
-                            <p className="response-text">{fb.action_taken}</p>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  </div>
-                )}
+                    <div className="feedback-list" style={{ maxHeight: '620px', overflowY: 'auto', paddingRight: '0.25rem' }}>
+                      {feedbacks.map((fb) => (
+                        <StudentFeedbackCard
+                          key={fb.feedback_id}
+                          fb={fb}
+                          onReplySuccess={loadStudentData}
+                          addToast={addToast}
+                          user={user}
+                        />
+                      ))}
+                    </div>
+                  )}
               </div>
               )}
             </div>
@@ -4559,63 +6204,143 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
             {/* Sub-view: Timetable */}
             {coursesViewTab === 'timetable' && (
               <div>
-                <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-                  {['ALL', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((d) => (
+                {/* View Toolbar: Matrix Sheet vs Class Cards vs Print */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', background: '#f1f5f9', padding: '0.25rem', borderRadius: '8px' }}>
                     <button
-                      key={d}
                       type="button"
-                      className={`rating-chip ${studentDayFilter === d ? 'selected' : ''}`}
-                      onClick={() => setStudentDayFilter(d)}
+                      onClick={() => setTimetableViewMode('matrix')}
+                      style={{
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        border: 'none',
+                        background: timetableViewMode === 'matrix' ? '#ffffff' : 'transparent',
+                        color: timetableViewMode === 'matrix' ? '#2563eb' : '#64748b',
+                        boxShadow: timetableViewMode === 'matrix' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
                     >
-                      {d === 'ALL' ? 'All Week' : d}
+                      <CalendarDays size={14} /> Weekly Timetable Matrix
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => setTimetableViewMode('cards')}
+                      style={{
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        border: 'none',
+                        background: timetableViewMode === 'cards' ? '#ffffff' : 'transparent',
+                        color: timetableViewMode === 'cards' ? '#2563eb' : '#64748b',
+                        boxShadow: timetableViewMode === 'cards' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <Layers size={14} /> Class Cards View
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn-header-action"
+                      onClick={() => window.print()}
+                      style={{ fontSize: '0.78rem', padding: '0.35rem 0.7rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                    >
+                      <Download size={13} /> Print Semester Timetable
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid-3col">
-                  {studentLectures
-                    .filter((l) => studentDayFilter === 'ALL' || l.day_of_week === studentDayFilter)
-                    .map((lec) => (
-                      <div key={lec.lecture_id} className="card lecture-card">
-                        <div className="lecture-card-header">
-                          <span className="day-tag">{lec.day_of_week}</span>
-                          <span className="time-loc-row">
-                            <Clock size={12} /> {lec.start_time} - {lec.end_time}
-                          </span>
-                        </div>
+                {/* Mode 1: Weekly Timetable Matrix Sheet */}
+                {timetableViewMode === 'matrix' && (
+                  <div style={{ marginBottom: '1.5rem' }}>
+                    <div style={{ marginBottom: '0.75rem' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Curriculum Timetable Matrix
+                      </span>
+                      <h3 style={{ margin: '0.15rem 0', fontSize: '1.15rem', color: '#0f172a' }}>
+                        Semester {studentSelectedSem || 5} Weekly Schedule
+                      </h3>
+                      <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b' }}>
+                        Track weekly period allocations, laboratory hours, faculty classrooms, and review any session.
+                      </p>
+                    </div>
+                    <SemesterTimetableMatrix lectures={studentLectures} onReviewLecture={handleReviewClass} />
+                  </div>
+                )}
 
-                        <div className="lecture-title-wrap">
-                          <h4>{lec.course_name} ({lec.course_code})</h4>
-                          <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <MapPin size={12} /> {lec.room_number || 'Hall 301'} · {lec.lecture_type || 'Theory'}
-                          </span>
-                        </div>
+                {/* Mode 2: Class Cards View */}
+                {timetableViewMode === 'cards' && (
+                  <div>
+                    <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+                      {['ALL', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          className={`rating-chip ${studentDayFilter === d ? 'selected' : ''}`}
+                          onClick={() => setStudentDayFilter(d)}
+                        >
+                          {d === 'ALL' ? 'All Week' : d}
+                        </button>
+                      ))}
+                    </div>
 
-                        {lec.topic && (
-                          <p className="lecture-topic-preview">
-                            <strong>Topic:</strong> {lec.topic}
-                          </p>
-                        )}
+                    <div className="grid-3col">
+                      {studentLectures
+                        .filter((l) => studentDayFilter === 'ALL' || l.day_of_week === studentDayFilter)
+                        .map((lec) => (
+                          <div key={lec.lecture_id} className="card lecture-card">
+                            <div className="lecture-card-header">
+                              <span className="day-tag">{lec.day_of_week}</span>
+                              <span className="time-loc-row">
+                                <Clock size={12} /> {lec.start_time} - {lec.end_time}
+                              </span>
+                            </div>
 
-                        <div className="lecture-card-footer">
-                          <span className="instructor-name">
-                            <GraduationCap size={13} /> {lec.faculty_name}
-                          </span>
-                          <button
-                            type="button"
-                            className="btn-review-lecture"
-                            onClick={() => handleReviewClass(lec)}
-                          >
-                            <MessageSquarePlus size={12} /> Review Class
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                </div>
+                            <div className="lecture-title-wrap">
+                              <h4>{lec.course_name} ({lec.course_code})</h4>
+                              <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                <MapPin size={12} /> {lec.room_number || 'Hall 301'} · {lec.lecture_type || 'Theory'}
+                              </span>
+                            </div>
+
+                            {lec.topic && (
+                              <p className="lecture-topic-preview">
+                                <strong>Topic:</strong> {lec.topic}
+                              </p>
+                            )}
+
+                            <div className="lecture-card-footer">
+                              <span className="instructor-name">
+                                <GraduationCap size={13} /> {lec.faculty_name}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn-review-lecture"
+                                onClick={() => handleReviewClass(lec)}
+                              >
+                                <MessageSquarePlus size={12} /> Review Class
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Sub-view: Catalog */}
+            {/* Sub-view: Catalog with Feedback Submission Tracking */}
             {coursesViewTab === 'catalog' && (
               <div className="table-wrap">
                 <table className="simple-table">
@@ -4627,19 +6352,58 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
                       <th>Section</th>
                       <th>Department</th>
                       <th>Credits</th>
+                      <th>Feedback Status & Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {allottedSubjects.map((s) => (
-                      <tr key={s.offering_id || s.course_id}>
-                        <td><strong>{s.course_code}</strong></td>
-                        <td>{s.course_name}</td>
-                        <td>{s.faculty_name || 'Dr. A. Sharma'}</td>
-                        <td>{s.class_section || user.class_section}</td>
-                        <td>{s.department_name || 'AI & Data Science'}</td>
-                        <td><span className="sentiment-badge neutral">{s.credits || 4} Credits</span></td>
-                      </tr>
-                    ))}
+                    {allottedSubjects.map((s) => {
+                      const submittedFeedback = feedbacks.find(
+                        (f) => f.course_code?.toUpperCase() === s.course_code?.toUpperCase()
+                      );
+                      return (
+                        <tr key={s.offering_id || s.course_id}>
+                          <td><strong>{s.course_code}</strong></td>
+                          <td>{s.course_name}</td>
+                          <td>{s.faculty_name || 'Dr. A. Sharma'}</td>
+                          <td>{s.class_section || user.class_section}</td>
+                          <td>{s.department_name || 'AI & Data Science'}</td>
+                          <td><span className="sentiment-badge neutral">{s.credits || 4} Credits</span></td>
+                          <td>
+                            {submittedFeedback ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                <span className={`sentiment-badge ${submittedFeedback.sentiment === 'POSITIVE' ? 'positive' : 'needs-clarity'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <CheckCircle2 size={12} />
+                                  Submitted ({submittedFeedback.sentiment === 'POSITIVE' ? 'Clear' : 'Clarified'})
+                                </span>
+                                {submittedFeedback.action_taken && (
+                                  <span style={{ fontSize: '0.72rem', color: '#0369a1', background: '#e0f2fe', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                                    Faculty Replied
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <span className="sentiment-badge warning" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <Clock size={12} /> Feedback Pending
+                                </span>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ padding: '0.2rem 0.55rem', fontSize: '0.74rem' }}
+                                  onClick={() => {
+                                    setSelectedCourse(s);
+                                    setActiveTab('submit');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                >
+                                  Submit
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -4970,12 +6734,21 @@ function StudentDashboard({ user, token, onLogout, onSwitchRole, addToast, onUse
 // FACULTY & ADMIN DASHBOARD
 // ═══════════════════════════════════════════════════════
 function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserUpdated }) {
+  const isFaculty = user.role === 'FACULTY';
+  const isAdmin = user.role === 'ADMIN';
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [systemMode, setSystemMode] = useState(() => localStorage.getItem('sentio_system_mode') || 'LIVE_EVAL');
   const [accreditationModalOpen, setAccreditationModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'feedback' | 'curriculum' | 'modules' | 'grievances' | 'settings'
+  const [activeTab, setActiveTab] = useState(isFaculty ? 'teaching-analytics' : 'overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState('ALL');
+
+  // Guard: Automatically redirect faculty away from restricted administrative tabs
+  useEffect(() => {
+    if (isFaculty && ['curriculum', 'modules', 'grievances', 'settings', 'database'].includes(activeTab)) {
+      setActiveTab('teaching-analytics');
+    }
+  }, [isFaculty, activeTab]);
 
   // Data States
   const [feedbacks, setFeedbacks] = useState([]);
@@ -4990,6 +6763,7 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
   const [geminiSaving, setGeminiSaving] = useState(false);
   const [facultyPerfData, setFacultyPerfData] = useState({ faculty: [], total_faculty: 0, total_feedbacks: 0, avg_institution_rating: 92 });
   const [studentTrends, setStudentTrends] = useState(null);
+  const [teachingAnalytics, setTeachingAnalytics] = useState(null);
   const [selectedFacultyDrilldown, setSelectedFacultyDrilldown] = useState(null);
 
   // Filters & Subtabs
@@ -5044,7 +6818,7 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
     try {
       const secParam = encodeURIComponent(selectedSection);
       const facNameParam = encodeURIComponent(user.role === 'FACULTY' ? (user.name || 'Dr. A. Sharma') : 'ALL');
-      const [feedRes, compRes, crsRes, lecRes, semRes, offRes, sylRes, gemRes, facPerfRes, trendRes] = await Promise.all([
+      const [feedRes, compRes, crsRes, lecRes, semRes, offRes, sylRes, gemRes, facPerfRes, trendRes, analyticsRes] = await Promise.all([
         fetch(`${API}/feedback/?class_section=${secParam}`).then((r) => r.json()).catch(() => ({ feedback: [] })),
         fetch(`${API}/feedback/complaints?section=${secParam}`).then((r) => r.json()).catch(() => ({ complaints: [] })),
         fetch(`${API}/feedback/courses`).then((r) => r.json()).catch(() => ({ courses: [] })),
@@ -5055,6 +6829,7 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
         fetch(`${API}/api/auth/gemini-config`).then((r) => r.json()).catch(() => ({ has_gemini_key: false })),
         fetch(`${API}/feedback/faculty-performance`).then((r) => r.json()).catch(() => ({ faculty: [] })),
         fetch(`${API}/feedback/student-trends?faculty_name=${facNameParam}&class_section=${secParam}`).then((r) => r.json()).catch(() => null),
+        fetch(`${API}/feedback/teaching-analytics?faculty_name=${facNameParam}`).then((r) => r.json()).catch(() => null),
       ]);
 
       if (feedRes?.feedback) setFeedbacks(feedRes.feedback);
@@ -5067,10 +6842,11 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
       if (gemRes) setGeminiConfig(gemRes);
       if (facPerfRes) setFacultyPerfData(facPerfRes);
       if (trendRes) setStudentTrends(trendRes);
+      if (analyticsRes) setTeachingAnalytics(analyticsRes);
     } catch (e) {
       console.error('Error loading admin data:', e);
     }
-  }, [selectedSection]);
+  }, [selectedSection, user.role, user.name]);
 
   useEffect(() => {
     loadAdminData();
@@ -5245,8 +7021,8 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
   const positiveRate = totalFeedback > 0 ? Math.round((positiveFeedback / totalFeedback) * 100) : 84;
   const pendingGrievances = complaints.filter((c) => c.status !== 'RESOLVED').length;
 
-  const isFaculty = user.role === 'FACULTY';
-  const isAdmin = user.role === 'ADMIN';
+  const isFacultyRole = isFaculty;
+  const isAdminRole = isAdmin;
 
   const myFacultyRecord = facultyPerfData.faculty?.find(
     (f) => f.name?.toLowerCase() === user.name?.toLowerCase() || (user.name?.toLowerCase().includes('sharma') && f.name?.toLowerCase().includes('sharma'))
@@ -5287,58 +7063,102 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
         </div>
 
         <nav className="nav-menu">
-          <span className="nav-section-title">Oversight</span>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('overview'); setMobileMenuOpen(false); }}
-          >
-            <Activity size={18} /> Overview
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'faculty-performance' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('faculty-performance'); setMobileMenuOpen(false); }}
-          >
-            <Award size={18} /> {isAdmin ? 'Faculty Performance' : 'Teaching Analytics'}
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'feedback' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('feedback'); setMobileMenuOpen(false); }}
-          >
-            <MessageSquare size={18} /> Student Feedback
-            {totalFeedback > 0 && <span className="tab-pill">{totalFeedback}</span>}
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'curriculum' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('curriculum'); setMobileMenuOpen(false); }}
-          >
-            <CalendarDays size={18} /> Curriculum & Schedule
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'modules' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('modules'); setMobileMenuOpen(false); }}
-          >
-            <BookOpen size={18} /> Course Modules & Clarity
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'grievances' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('grievances'); setMobileMenuOpen(false); }}
-          >
-            <ShieldAlert size={18} /> Grievance Desk
-            {pendingGrievances > 0 && <span className="tab-pill alert">{pendingGrievances}</span>}
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => { setActiveTab('settings'); setMobileMenuOpen(false); }}
-          >
-            <Settings size={18} /> Settings & Tools
-          </button>
+          {isFaculty ? (
+            <>
+              <span className="nav-section-title">Teaching & Classroom</span>
+              <button
+                type="button"
+                className={`nav-item ${(activeTab === 'teaching-analytics' || activeTab === 'faculty-performance') ? 'active' : ''}`}
+                onClick={() => { setActiveTab('teaching-analytics'); setMobileMenuOpen(false); }}
+              >
+                <TrendingUp size={18} /> Teaching Analytics
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('overview'); setMobileMenuOpen(false); }}
+              >
+                <Activity size={18} /> Classroom Insights
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'feedback' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('feedback'); setMobileMenuOpen(false); }}
+              >
+                <MessageSquare size={18} /> My Students' Feedback
+                {totalFeedback > 0 && <span className="tab-pill">{totalFeedback}</span>}
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'faculty-schedule' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('faculty-schedule'); setMobileMenuOpen(false); }}
+              >
+                <CalendarDays size={18} /> My Teaching Schedule
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="nav-section-title">Institutional Oversight</span>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('overview'); setMobileMenuOpen(false); }}
+              >
+                <Activity size={18} /> Overview
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'faculty-performance' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('faculty-performance'); setMobileMenuOpen(false); }}
+              >
+                <Award size={18} /> Faculty Performance
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'feedback' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('feedback'); setMobileMenuOpen(false); }}
+              >
+                <MessageSquare size={18} /> Student Feedback
+                {totalFeedback > 0 && <span className="tab-pill">{totalFeedback}</span>}
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'curriculum' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('curriculum'); setMobileMenuOpen(false); }}
+              >
+                <CalendarDays size={18} /> Curriculum & Schedule
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'modules' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('modules'); setMobileMenuOpen(false); }}
+              >
+                <BookOpen size={18} /> Course Modules & Clarity
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'grievances' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('grievances'); setMobileMenuOpen(false); }}
+              >
+                <ShieldAlert size={18} /> Grievance Desk
+                {pendingGrievances > 0 && <span className="tab-pill alert">{pendingGrievances}</span>}
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('settings'); setMobileMenuOpen(false); }}
+              >
+                <Settings size={18} /> Settings & Tools
+              </button>
+              <button
+                type="button"
+                className={`nav-item ${activeTab === 'database' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('database'); setMobileMenuOpen(false); }}
+              >
+                <Database size={18} /> Live Database
+              </button>
+            </>
+          )}
         </nav>
 
         <div className="sidebar-user-footer">
@@ -5361,12 +7181,14 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
             <div className="header-title-wrap">
               <h1>
                 {activeTab === 'overview' && (isFaculty ? 'Faculty Classroom Insights & Student Trends' : 'Institutional Academic Overview & Student Trends')}
-                {activeTab === 'faculty-performance' && 'Faculty Performance & Subject Teaching Analytics'}
-                {activeTab === 'feedback' && 'Student Feedback Oversight'}
+                {(activeTab === 'faculty-performance' || activeTab === 'teaching-analytics') && (isFaculty ? 'Teaching Analytics (Overall Classroom Diagnostic)' : 'Faculty Performance & Subject Teaching Analytics')}
+                {activeTab === 'feedback' && (isFaculty ? "My Students' Feedback & Clarifications" : 'Student Feedback Oversight')}
+                {activeTab === 'faculty-schedule' && 'My Teaching Schedule & Weekly Timetable'}
                 {activeTab === 'curriculum' && 'Curriculum, Subjects & Timetable'}
                 {activeTab === 'modules' && 'Course Modules & Topic Clarity'}
                 {activeTab === 'grievances' && 'Student Grievance Desk'}
                 {activeTab === 'settings' && 'Platform Settings & Tools'}
+                {activeTab === 'database' && 'Live Database Engine & Schema Explorer'}
               </h1>
             </div>
           </div>
@@ -5785,23 +7607,42 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
           </div>
         )}
 
-        {/* FACULTY PERFORMANCE TAB (ADMIN ONLY) */}
-        {activeTab === 'faculty-performance' && (
+        {/* TEACHING ANALYTICS (FACULTY) & PERFORMANCE (ADMIN) */}
+        {(activeTab === 'teaching-analytics' || activeTab === 'faculty-performance') && (
           <div className="tab-pane">
-            <div style={{ marginBottom: '1.25rem' }}>
-              <h2 style={{ margin: '0 0 0.25rem 0', fontSize: '1.25rem', color: '#0f172a' }}>
-                Faculty Performance & Subject Teaching Analytics
-              </h2>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
-                Review individual faculty effectiveness, student satisfaction ratings, and subject-wise clarity trends across departments.
-              </p>
-            </div>
-            <AdminFacultyWorkspace
-              facultyData={facultyPerfData}
-              selectedFaculty={selectedFacultyDrilldown}
-              onSelectFaculty={setSelectedFacultyDrilldown}
-              onCloseDrilldown={() => setSelectedFacultyDrilldown(null)}
-            />
+            {isFaculty ? (
+              <FacultyTeachingAnalyticsWorkspace
+                user={user}
+                token={token}
+                teachingAnalytics={teachingAnalytics}
+                onRecordAction={handleRecordAction}
+                addToast={addToast}
+              />
+            ) : (
+              <>
+                <div style={{ marginBottom: '1.25rem' }}>
+                  <h2 style={{ margin: '0 0 0.25rem 0', fontSize: '1.25rem', color: '#0f172a' }}>
+                    Faculty Performance & Subject Teaching Analytics
+                  </h2>
+                  <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
+                    Review individual faculty effectiveness, student satisfaction ratings, and subject-wise clarity trends across departments.
+                  </p>
+                </div>
+                <AdminFacultyWorkspace
+                  facultyData={facultyPerfData}
+                  selectedFaculty={selectedFacultyDrilldown}
+                  onSelectFaculty={setSelectedFacultyDrilldown}
+                  onCloseDrilldown={() => setSelectedFacultyDrilldown(null)}
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        {/* MY TEACHING SCHEDULE TAB (FACULTY ONLY) */}
+        {activeTab === 'faculty-schedule' && (
+          <div className="tab-pane">
+            <FacultyScheduleView adminLectures={adminLectures} user={user} />
           </div>
         )}
 
@@ -5877,28 +7718,60 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
                       </span>
                     </div>
 
-                    {fb.action_taken ? (
-                      <div className="faculty-response-box">
-                        <span className="response-header">Response Provided:</span>
-                        <p className="response-text">{fb.action_taken}</p>
-                      </div>
-                    ) : (
-                      <div className="admin-action-row">
-                        <input
-                          type="text"
-                          placeholder="Type a recap note, reply, or clarification..."
-                          value={responseText[fb.feedback_id] || ''}
-                          onChange={(e) => setResponseText({ ...responseText, [fb.feedback_id]: e.target.value })}
-                        />
-                        <button
-                          type="button"
-                          className="btn-record-action"
-                          onClick={() => handleRecordAction(fb.feedback_id)}
-                        >
-                          Respond
-                        </button>
+                    {/* 5-Canonical Emotion Percentage Breakdown */}
+                    <EmotionPercentagesBar
+                      breakdown={fb.emotions_breakdown}
+                      canonicalEmotion={fb.canonical_emotion || fb.emotion}
+                    />
+
+                    {/* Instructor / Faculty Response */}
+                    {fb.action_taken && (
+                      <div className="faculty-response-box" style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px', padding: '0.75rem 0.85rem', marginTop: '0.5rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0369a1', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            <GraduationCap size={15} color="#0284c7" />
+                            {fb.responder_name ? `${fb.responder_name} (${fb.responder_role || 'Faculty'})` : 'Response Provided:'}
+                          </span>
+                          <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                            {formatFeedbackDate(fb.response_date || fb.faculty_response?.created_at)}
+                          </span>
+                        </div>
+                        <p className="response-text" style={{ color: '#0c4a6e', margin: 0, fontWeight: 500 }}>{fb.action_taken}</p>
                       </div>
                     )}
+
+                    {/* Student Follow-up & Check-in Reply */}
+                    {fb.student_replies && fb.student_replies.length > 0 && (
+                      <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', marginLeft: '0.5rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                          <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#15803d', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            <CheckCircle2 size={13} color="#16a34a" /> Student Follow-up / Check-in ({fb.student_replies[0].responder_name})
+                          </span>
+                          <span style={{ fontSize: '0.7rem', color: '#86efac' }}>
+                            {formatFeedbackDate(fb.student_replies[0].created_at)}
+                          </span>
+                        </div>
+                        <p style={{ margin: 0, fontSize: '0.84rem', color: '#14532d', lineHeight: 1.45 }}>
+                          {fb.student_replies[0].response_text}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="admin-action-row" style={{ marginTop: '0.6rem' }}>
+                      <input
+                        type="text"
+                        placeholder={fb.action_taken ? "Add another clarification or follow-up note..." : "Type a recap note, reply, or clarification..."}
+                        value={responseText[fb.feedback_id] || ''}
+                        onChange={(e) => setResponseText({ ...responseText, [fb.feedback_id]: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="btn-record-action"
+                        onClick={() => handleRecordAction(fb.feedback_id)}
+                      >
+                        {fb.action_taken ? 'Add Note' : 'Respond'}
+                      </button>
+                    </div>
                   </div>
                 ));
               })()}
@@ -6273,6 +8146,13 @@ function AdminDashboard({ user, token, onLogout, onSwitchRole, addToast, onUserU
                 </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* 7. TAB: LIVE DATABASE EXPLORER */}
+        {activeTab === 'database' && (
+          <div className="tab-pane">
+            <LiveDatabaseExplorer addToast={addToast} />
           </div>
         )}
       </main>

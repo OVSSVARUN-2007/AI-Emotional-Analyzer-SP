@@ -73,6 +73,10 @@ The system combines lightweight, on-device calibrated machine learning models (T
 
 Sentio is built upon a high-performance modern web stack featuring decoupled client and server architectures, asynchronous event publishing, and layered machine learning inference.
 
+### 3.1. High-Resolution System Design Architecture Diagram
+![System Design Architecture](images/system_architecture.png)
+*(High-res 300 DPI vector graphic available at [diagrams/system_architecture.png](file:///home/ramakrishna/Desktop/Projects/AI-Emotional-analyzer-sp1/diagrams/system_architecture.png))*
+
 ```mermaid
 flowchart TD
     subgraph ClientLayer["Frontend Application (React 19 + Vite)"]
@@ -132,6 +136,10 @@ flowchart TD
 
 ## 4. AI / NLP Machine Learning Subsystem & Benchmark Accuracy
 
+### 4.0. End-to-End NLP & Multimodal Pipeline Diagram
+![End-to-End NLP & Multimodal Pipeline](images/nlp_pipeline.png)
+*(High-res 300 DPI vector graphic available at [diagrams/nlp_pipeline.png](file:///home/ramakrishna/Desktop/Projects/AI-Emotional-analyzer-sp1/diagrams/nlp_pipeline.png))*
+
 ### 4.1. Calibrated TF-IDF + Logistic Regression Baseline
 - **Vectorization**: Sublinear TF-IDF vectorizer extracting unigrams and bigrams ($1, 2$) with word-level boundary tokenization, minimum document frequency $\text{min\_df} = 2$, and sublinear term frequency scaling ($1 + \log(\text{tf})$).
 - **Classifier**: Multi-class Logistic Regression with L2 regularization ($\lambda = 1.0$) and Balanced Class Weights to counteract data imbalances.
@@ -142,6 +150,10 @@ flowchart TD
 - **Model Architecture**: 6-layer, 768-dimension DistilBERT transformer fine-tuned on student academic evaluations.
 - **Contextual Understanding**: Resolves complex negation and academic sarcasm (e.g., *"Great, another 3 AM deadline for a 2-credit course"* correctly mapped to **Frustration / Negative** rather than Positive).
 - **Offline Resilience**: Operates entirely in-process on CPU or local GPU without external API latency or third-party cloud dependencies.
+
+### 4.2.1. Hybrid Neural & ML Model Architecture Diagram
+![Hybrid Neural & ML Model Architecture](images/model_architecture.png)
+*(High-res 300 DPI vector graphic available at [diagrams/model_architecture.png](file:///home/ramakrishna/Desktop/Projects/AI-Emotional-analyzer-sp1/diagrams/model_architecture.png))*
 
 ### 4.3. Grounded Structured Output Google Gemini Multimodal Engine
 - **Engine Support**: Dynamic model selection (`gemini-2.5-flash`, `gemini-1.5-flash`) managed via Admin settings.
@@ -244,6 +256,10 @@ Students often struggle with specific slides, mathematical derivations, or archi
 
 ### 6.2. Complete Relational Database Schema (SQLite / PostgreSQL)
 The database operates seamlessly with either local zero-config SQLite (`backend/database/student_feedback.db`) or enterprise PostgreSQL.
+
+### 6.2.1. Entity-Relationship (ER) Schema Diagram
+![Entity-Relationship Schema Diagram](images/er_diagram.png)
+*(High-res 300 DPI vector graphic available at [diagrams/er_diagram.png](file:///home/ramakrishna/Desktop/Projects/AI-Emotional-analyzer-sp1/diagrams/er_diagram.png))*
 
 | Table Name | Primary Key | Description & Key Columns |
 | :--- | :--- | :--- |

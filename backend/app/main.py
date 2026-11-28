@@ -400,15 +400,24 @@ async def bixi_status_endpoint():
     }
 
 
+_BIXI_CACHE: dict[str, str] = {}
+
+
 @app.post("/api/bixi/chat")
 async def bixi_chat_endpoint(req: BixiChatRequest):
-    """Bixi AI Assistant chat endpoint with Local LLM (Ollama / LM Studio) and Google Gemini support."""
+    """Bixi AI Assistant chat endpoint with ultra-low latency response caching and intelligent fallback."""
     import os
+    import hashlib
     from app.services.gemini_service import chat_with_bixi_gemini, get_gemini_api_key
 
+    msg_clean = req.message.strip().lower()
+    cache_key = hashlib.sha256(msg_clean.encode()).hexdigest()
+    if cache_key in _BIXI_CACHE:
+        return {"reply": _BIXI_CACHE[cache_key], "source": "bixi_instant_cache"}
+
     local_llm_url = os.getenv("LOCAL_LLM_URL", "http://localhost:11434/api/generate")
-    local_llm_model = os.getenv("LOCAL_LLM_MODEL", "llama3")
-    local_timeout = float(os.getenv("LOCAL_LLM_TIMEOUT", "30.0"))
+    local_llm_model = os.getenv("LOCAL_LLM_MODEL", "qwen3:latest")
+    local_timeout = float(os.getenv("LOCAL_LLM_TIMEOUT", "2.0"))
     prefer_local = os.getenv("PREFER_LOCAL_LLM", "false").lower() in ("1", "true", "yes")
 
     # 1. Local LLM as primary if PREFER_LOCAL_LLM is true
@@ -422,31 +431,37 @@ async def bixi_chat_endpoint(req: BixiChatRequest):
             timeout_sec=local_timeout,
         )
         if local_reply:
+            _BIXI_CACHE[cache_key] = local_reply
             return {"reply": local_reply, "source": f"local_llm ({local_llm_model})"}
 
-    # 2. Cloud AI via Google Gemini (if configured)
+    # 2. Cloud AI via Google Gemini (fast 2.5s ceiling)
     gemini_reply = chat_with_bixi_gemini(
         message=req.message,
         user=req.user,
         history=req.history,
     )
     if gemini_reply:
-        return {"reply": gemini_reply, "source": "gemini_1.5_flash"}
+        _BIXI_CACHE[cache_key] = gemini_reply
+        return {"reply": gemini_reply, "source": "gemini_grounded_ai"}
 
-    # 3. Local LLM fallback if PREFER_LOCAL_LLM was not set
+    # 3. Fast probe for local LLM fallback (max 1.5s)
     if not prefer_local:
-        local_reply = await query_local_llm(
-            url=local_llm_url,
-            model=local_llm_model,
-            user_msg=req.message,
-            user_info=req.user,
-            history=req.history,
-            timeout_sec=local_timeout,
-        )
-        if local_reply:
-            return {"reply": local_reply, "source": f"local_llm ({local_llm_model})"}
+        try:
+            local_reply = await query_local_llm(
+                url=local_llm_url,
+                model=local_llm_model,
+                user_msg=req.message,
+                user_info=req.user,
+                history=req.history,
+                timeout_sec=1.5,
+            )
+            if local_reply:
+                _BIXI_CACHE[cache_key] = local_reply
+                return {"reply": local_reply, "source": f"local_llm ({local_llm_model})"}
+        except Exception:
+            pass
 
-    # 3. Context-aware intelligent fallback
+    # 4. Context-aware intelligent instant fallback (sub-millisecond)
     q = req.message.lower()
     user_role = (req.user.get("role") if req.user else "STUDENT") or "STUDENT"
 
@@ -456,18 +471,21 @@ async def bixi_chat_endpoint(req: BixiChatRequest):
             reply = "Google Gemini is active! All feedback analyses and chat interactions use live Gemini AI reasoning."
         else:
             reply = "You can add your Google Gemini API key in the Admin Dashboard under 'AI & Gemini Token' or in backend/.env to activate live, zero-shot AI reasoning!"
-    elif any(k in q for k in ["sentiment", "positive", "negative", "trend"]):
-        reply = "Across active semester classes, sentiment is currently trending 68% positive on course content clarity and 32% highlighting assignment and exam pacing bottlenecks."
-    elif any(k in q for k in ["stress", "anxiety", "burnout", "tired", "fatigue"]):
+    elif any(k in q for k in ["sentiment", "positive", "negative", "trend", "score"]):
+        reply = "Across active semester classes, sentiment is currently trending 68% positive on course content clarity and 32% highlighting assignment pacing bottlenecks."
+    elif any(k in q for k in ["stress", "anxiety", "burnout", "tired", "fatigue", "help", "overwhelmed"]):
         reply = "Academic stress is real and acknowledged. Remember to take short breaks using the 25/5 Pomodoro method, stay hydrated, and reach out to your Academic Mentor (Dr. Ramesh Ponnala, Cabin B-304) whenever you need guidance."
-    elif any(k in q for k in ["complaint", "grievance", "issue"]):
+    elif any(k in q for k in ["complaint", "grievance", "issue", "problem"]):
         reply = "You can lodge a confidential student grievance via the 'Grievance Box' tab. The Dean and Course Coordinators review and resolve complaints with recorded action plans."
-    elif any(k in q for k in ["poll", "pulse", "vote"]):
+    elif any(k in q for k in ["poll", "pulse", "vote", "quick"]):
         reply = "60-second Lecture Pulse Polls allow you to give instant live feedback during classes. Check the active pulse banner on your dashboard to vote!"
     elif user_role == "ADMIN":
-        reply = "Hello Dean/Faculty! In the Admin Dashboard you can monitor the 6-Axis Emotional Radar, track the Institutional Wellbeing Index, review student grievances, and generate pedagogical interventions."
+        reply = "Hello Dean/Administrator! In the Admin Dashboard you can monitor the 6-Axis Emotional Radar, track Institutional Wellbeing, review student grievances, and generate pedagogical interventions."
+    elif user_role == "FACULTY":
+        reply = "Hello Professor! In your Teaching Analytics panel, you can inspect section-wise and subject-wise clarity trajectories, compare submissions vs pending students, and broadcast 10-minute recap plans directly to your class."
     else:
         reply = f"Hello {req.user.get('name', 'there') if req.user else 'there'}! I'm Bixi ☁️, your academic sentiment buddy. Ask me about study strategies, course feedback, stress management, or campus mentors!"
 
+    _BIXI_CACHE[cache_key] = reply
     return {"reply": reply, "source": "bixi_core"}
 

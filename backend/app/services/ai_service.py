@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 import sys
 from pathlib import Path
@@ -105,6 +106,9 @@ def _refine_local_prediction(res: dict[str, Any], text: str) -> dict[str, Any]:
     return res
 
 
+_ANALYSIS_MEMORY_CACHE: dict[str, Any] = {}
+
+
 def analyze_feedback(
     text: str,
     slide_image_base64: Optional[str] = None,
@@ -113,6 +117,11 @@ def analyze_feedback(
     """Analyze student feedback using Grounded Gemini if available, or domain-calibrated local NLP."""
     # 0. Always mask student PII on the server first
     sanitized_text = mask_pii(text)
+
+    # 0b. Fast in-memory cache check for ultra-low latency response
+    cache_key = f"{sanitized_text.strip().lower()}::{bool(slide_image_base64)}::{bool(acoustic_prosody)}"
+    if cache_key in _ANALYSIS_MEMORY_CACHE:
+        return copy.deepcopy(_ANALYSIS_MEMORY_CACHE[cache_key])
 
     # 1. Try Google Gemini for high-level reasoning with multimodal vision & acoustic affect
     gemini_res = analyze_feedback_with_gemini(
@@ -132,6 +141,8 @@ def analyze_feedback(
         gemini_res["helpfulness"] = calculate_helpfulness_score(sanitized_text)
         conf = gemini_res.get("sentiment", {}).get("confidence", 0.85)
         gemini_res["requires_human_review"] = conf < 0.65
+        if len(_ANALYSIS_MEMORY_CACHE) < 500:
+            _ANALYSIS_MEMORY_CACHE[cache_key] = copy.deepcopy(gemini_res)
         return gemini_res
 
     # 2. Local fallback with domain calibration
@@ -145,5 +156,8 @@ def analyze_feedback(
     # Ensure canonical emotion on local fallback
     if "emotion" in refined and "label" in refined["emotion"]:
         refined["emotion"]["label"] = unify_emotion(refined["emotion"]["label"])
+
+    if len(_ANALYSIS_MEMORY_CACHE) < 500:
+        _ANALYSIS_MEMORY_CACHE[cache_key] = copy.deepcopy(refined)
 
     return refined

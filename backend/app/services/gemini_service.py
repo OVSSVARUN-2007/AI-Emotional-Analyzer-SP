@@ -217,26 +217,24 @@ def analyze_feedback_with_gemini(
     }
 
     models = get_configured_gemini_models()
-    for model in models:
+    for model in models[:1]:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-        # Retry loop for resilience against invalid output
-        for attempt in range(2):
-            try:
-                with httpx.Client(timeout=14.0) as client:
-                    resp = client.post(url, json=request_data)
-                    if resp.status_code == 200:
-                        body = resp.json()
-                        raw_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
-                        if raw_text.startswith("```"):
-                            raw_text = re.sub(r"^```(?:json)?\n?", "", raw_text)
-                            raw_text = re.sub(r"\n?```$", "", raw_text)
-                        parsed = json.loads(raw_text)
-                        if _validate_analysis_schema(parsed):
-                            parsed["engine"] = f"Google Gemini ({model}) · Grounded Multimodal AI"
-                            parsed["text"] = text_content
-                            return parsed
-            except Exception:
-                continue
+        try:
+            with httpx.Client(timeout=2.0) as client:
+                resp = client.post(url, json=request_data)
+                if resp.status_code == 200:
+                    body = resp.json()
+                    raw_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    if raw_text.startswith("```"):
+                        raw_text = re.sub(r"^```(?:json)?\n?", "", raw_text)
+                        raw_text = re.sub(r"\n?```$", "", raw_text)
+                    parsed = json.loads(raw_text)
+                    if _validate_analysis_schema(parsed):
+                        parsed["engine"] = f"Google Gemini ({model}) · Grounded Multimodal AI"
+                        parsed["text"] = text_content
+                        return parsed
+        except Exception:
+            pass
 
     return None
 
@@ -412,10 +410,10 @@ def chat_with_bixi_gemini(
     }
 
     models = get_configured_gemini_models()
-    for model in models:
+    for model in models[:1]:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
         try:
-            with httpx.Client(timeout=12.0) as client:
+            with httpx.Client(timeout=2.5) as client:
                 resp = client.post(url, json=request_data)
                 if resp.status_code == 200:
                     body = resp.json()
