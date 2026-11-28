@@ -1,0 +1,1012 @@
+{
+  "runtime_seconds": 49.21,
+  "dataset": "ai/datasets/real_labeled_feedback_test.csv",
+  "bert_backbone": "distilbert-base-uncased-finetuned-sst-2-english",
+  "random_state": 42,
+  "split_sizes": {
+    "train": 216,
+    "validation": 72,
+    "test": 72
+  },
+  "tfidf_vocab_dim": 1828,
+  "sent_labels": [
+    "mixed",
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "emo_labels": [
+    "clarity",
+    "confusion",
+    "curiosity",
+    "fatigue",
+    "frustration",
+    "joy",
+    "neutral"
+  ],
+  "topic_labels": [
+    "assignments",
+    "attendance",
+    "course_content",
+    "curriculum",
+    "deadlines",
+    "examinations",
+    "grading",
+    "infrastructure",
+    "laboratories",
+    "schedule",
+    "support",
+    "teaching",
+    "workload"
+  ],
+  "models": {
+    "tfidf_logreg_sentiment": {
+      "classification": {
+        "accuracy": 0.8194,
+        "macro_precision": 0.6549,
+        "macro_recall": 0.5644,
+        "macro_f1": 0.5875,
+        "labels": [
+          "mixed",
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "confusion_matrix": [
+          [
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            0,
+            33,
+            0,
+            2
+          ],
+          [
+            0,
+            3,
+            4,
+            1
+          ],
+          [
+            0,
+            5,
+            0,
+            22
+          ]
+        ]
+      },
+      "calibration": {
+        "optimal_temperature": 0.5837,
+        "before_temp_scaling": {
+          "ece": 0.133198,
+          "brier": 0.244033,
+          "nll": 0.483425
+        },
+        "after_temp_scaling": {
+          "ece": 0.099462,
+          "brier": 0.24305,
+          "nll": 0.441581
+        },
+        "delta_ece": -0.033736,
+        "delta_brier": -0.000983,
+        "delta_nll": -0.041844
+      },
+      "best_params": {
+        "ngram_range": [
+          1,
+          2
+        ],
+        "C": 5.0
+      },
+      "best_val_macro_f1": 0.8581
+    },
+    "tfidf_logreg_emotion": {
+      "classification": {
+        "accuracy": 0.7639,
+        "macro_precision": 0.6885,
+        "macro_recall": 0.6557,
+        "macro_f1": 0.6644,
+        "labels": [
+          "clarity",
+          "confusion",
+          "curiosity",
+          "fatigue",
+          "frustration",
+          "joy",
+          "neutral"
+        ],
+        "confusion_matrix": [
+          [
+            12,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            6,
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            0,
+            8,
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            6,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            1,
+            18,
+            1,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            2,
+            5,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ]
+        ]
+      },
+      "calibration": {
+        "optimal_temperature": 0.6543,
+        "before_temp_scaling": {
+          "ece": 0.129963,
+          "brier": 0.318123,
+          "nll": 0.762419
+        },
+        "after_temp_scaling": {
+          "ece": 0.096526,
+          "brier": 0.30613,
+          "nll": 0.69113
+        },
+        "delta_ece": -0.033437,
+        "delta_brier": -0.011993,
+        "delta_nll": -0.071289
+      },
+      "best_params": {
+        "ngram_range": [
+          1,
+          1
+        ],
+        "C": 5.0
+      },
+      "best_val_macro_f1": 0.6885
+    },
+    "distilbert_single_sentiment": {
+      "best_epoch": 8,
+      "best_val_macro_f1": 0.9222,
+      "sentiment": {
+        "classification": {
+          "accuracy": 0.8472,
+          "macro_precision": 0.8424,
+          "macro_recall": 0.727,
+          "macro_f1": 0.7635,
+          "labels": [
+            "mixed",
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "confusion_matrix": [
+            [
+              1,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              30,
+              2,
+              3
+            ],
+            [
+              0,
+              2,
+              5,
+              1
+            ],
+            [
+              0,
+              1,
+              1,
+              25
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.0388,
+          "before_temp_scaling": {
+            "ece": 0.065816,
+            "brier": 0.21676,
+            "nll": 0.441515
+          },
+          "after_temp_scaling": {
+            "ece": 0.062688,
+            "brier": 0.215527,
+            "nll": 0.434306
+          },
+          "delta_ece": -0.003128,
+          "delta_brier": -0.001233,
+          "delta_nll": -0.007209
+        }
+      }
+    },
+    "distilbert_single_emotion": {
+      "best_epoch": 15,
+      "best_val_macro_f1": 0.7658,
+      "emotion": {
+        "classification": {
+          "accuracy": 0.8194,
+          "macro_precision": 0.845,
+          "macro_recall": 0.8381,
+          "macro_f1": 0.8367,
+          "labels": [
+            "clarity",
+            "confusion",
+            "curiosity",
+            "fatigue",
+            "frustration",
+            "joy",
+            "neutral"
+          ],
+          "confusion_matrix": [
+            [
+              12,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              8,
+              1,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              1,
+              0,
+              1,
+              17,
+              1,
+              0
+            ],
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.3287,
+          "before_temp_scaling": {
+            "ece": 0.067017,
+            "brier": 0.26733,
+            "nll": 0.627843
+          },
+          "after_temp_scaling": {
+            "ece": 0.070859,
+            "brier": 0.259826,
+            "nll": 0.588717
+          },
+          "delta_ece": 0.003842,
+          "delta_brier": -0.007504,
+          "delta_nll": -0.039126
+        }
+      }
+    },
+    "gated_single_sentiment": {
+      "best_epoch": 7,
+      "best_val_macro_f1": 0.9385,
+      "sentiment": {
+        "classification": {
+          "accuracy": 0.8472,
+          "macro_precision": 0.6238,
+          "macro_recall": 0.5851,
+          "macro_f1": 0.5947,
+          "labels": [
+            "mixed",
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "confusion_matrix": [
+            [
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              32,
+              0,
+              3
+            ],
+            [
+              0,
+              2,
+              4,
+              2
+            ],
+            [
+              0,
+              1,
+              1,
+              25
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.1485,
+          "before_temp_scaling": {
+            "ece": 0.097223,
+            "brier": 0.228944,
+            "nll": 0.444259
+          },
+          "after_temp_scaling": {
+            "ece": 0.084798,
+            "brier": 0.220357,
+            "nll": 0.410956
+          },
+          "delta_ece": -0.012425,
+          "delta_brier": -0.008587,
+          "delta_nll": -0.033303
+        }
+      }
+    },
+    "gated_single_emotion": {
+      "best_epoch": 9,
+      "best_val_macro_f1": 0.7398,
+      "emotion": {
+        "classification": {
+          "accuracy": 0.7917,
+          "macro_precision": 0.7044,
+          "macro_recall": 0.6995,
+          "macro_f1": 0.697,
+          "labels": [
+            "clarity",
+            "confusion",
+            "curiosity",
+            "fatigue",
+            "frustration",
+            "joy",
+            "neutral"
+          ],
+          "confusion_matrix": [
+            [
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              1,
+              1,
+              8,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              2,
+              1,
+              0,
+              16,
+              1,
+              0
+            ],
+            [
+              1,
+              0,
+              1,
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.5626,
+          "before_temp_scaling": {
+            "ece": 0.102874,
+            "brier": 0.296937,
+            "nll": 0.680588
+          },
+          "after_temp_scaling": {
+            "ece": 0.07245,
+            "brier": 0.275511,
+            "nll": 0.601681
+          },
+          "delta_ece": -0.030424,
+          "delta_brier": -0.021426,
+          "delta_nll": -0.078907
+        }
+      }
+    },
+    "full_gated_multitask": {
+      "best_epoch": 14,
+      "best_val_macro_f1": 0.8102,
+      "sentiment": {
+        "classification": {
+          "accuracy": 0.8472,
+          "macro_precision": 0.6083,
+          "macro_recall": 0.6092,
+          "macro_f1": 0.6074,
+          "labels": [
+            "mixed",
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "confusion_matrix": [
+            [
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              31,
+              1,
+              3
+            ],
+            [
+              0,
+              2,
+              5,
+              1
+            ],
+            [
+              0,
+              1,
+              1,
+              25
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.3307,
+          "before_temp_scaling": {
+            "ece": 0.128998,
+            "brier": 0.251667,
+            "nll": 0.531112
+          },
+          "after_temp_scaling": {
+            "ece": 0.096364,
+            "brier": 0.231721,
+            "nll": 0.436161
+          },
+          "delta_ece": -0.032634,
+          "delta_brier": -0.019946,
+          "delta_nll": -0.094951
+        }
+      },
+      "emotion": {
+        "classification": {
+          "accuracy": 0.8333,
+          "macro_precision": 0.7896,
+          "macro_recall": 0.7845,
+          "macro_f1": 0.7864,
+          "labels": [
+            "clarity",
+            "confusion",
+            "curiosity",
+            "fatigue",
+            "frustration",
+            "joy",
+            "neutral"
+          ],
+          "confusion_matrix": [
+            [
+              13,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              8,
+              1,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              2,
+              0,
+              18,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1,
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.7125,
+          "before_temp_scaling": {
+            "ece": 0.133174,
+            "brier": 0.263689,
+            "nll": 0.59961
+          },
+          "after_temp_scaling": {
+            "ece": 0.111104,
+            "brier": 0.252637,
+            "nll": 0.532201
+          },
+          "delta_ece": -0.02207,
+          "delta_brier": -0.011052,
+          "delta_nll": -0.067409
+        }
+      }
+    },
+    "ablation_no_tfidf_multitask": {
+      "best_epoch": 7,
+      "best_val_macro_f1": 0.845,
+      "sentiment": {
+        "classification": {
+          "accuracy": 0.8194,
+          "macro_precision": 0.6108,
+          "macro_recall": 0.5687,
+          "macro_f1": 0.5805,
+          "labels": [
+            "mixed",
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "confusion_matrix": [
+            [
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              31,
+              0,
+              4
+            ],
+            [
+              0,
+              3,
+              4,
+              1
+            ],
+            [
+              0,
+              2,
+              1,
+              24
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 0.8354,
+          "before_temp_scaling": {
+            "ece": 0.098952,
+            "brier": 0.217552,
+            "nll": 0.414309
+          },
+          "after_temp_scaling": {
+            "ece": 0.09641,
+            "brier": 0.225738,
+            "nll": 0.435926
+          },
+          "delta_ece": -0.002542,
+          "delta_brier": 0.008186,
+          "delta_nll": 0.021617
+        }
+      },
+      "emotion": {
+        "classification": {
+          "accuracy": 0.8056,
+          "macro_precision": 0.86,
+          "macro_recall": 0.7593,
+          "macro_f1": 0.7921,
+          "labels": [
+            "clarity",
+            "confusion",
+            "curiosity",
+            "fatigue",
+            "frustration",
+            "joy",
+            "neutral"
+          ],
+          "confusion_matrix": [
+            [
+              12,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              9,
+              0,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              5,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              1,
+              0,
+              17,
+              2,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              1,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 0.9719,
+          "before_temp_scaling": {
+            "ece": 0.05734,
+            "brier": 0.272588,
+            "nll": 0.596712
+          },
+          "after_temp_scaling": {
+            "ece": 0.077972,
+            "brier": 0.273297,
+            "nll": 0.598953
+          },
+          "delta_ece": 0.020632,
+          "delta_brier": 0.000709,
+          "delta_nll": 0.002241
+        }
+      }
+    },
+    "ablation_no_gate_multitask": {
+      "best_epoch": 31,
+      "best_val_macro_f1": 0.6877,
+      "sentiment": {
+        "classification": {
+          "accuracy": 0.8472,
+          "macro_precision": 0.6319,
+          "macro_recall": 0.6092,
+          "macro_f1": 0.6162,
+          "labels": [
+            "mixed",
+            "negative",
+            "neutral",
+            "positive"
+          ],
+          "confusion_matrix": [
+            [
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              31,
+              1,
+              3
+            ],
+            [
+              0,
+              2,
+              5,
+              1
+            ],
+            [
+              0,
+              2,
+              0,
+              25
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.351,
+          "before_temp_scaling": {
+            "ece": 0.119528,
+            "brier": 0.236912,
+            "nll": 0.554717
+          },
+          "after_temp_scaling": {
+            "ece": 0.112413,
+            "brier": 0.22174,
+            "nll": 0.455085
+          },
+          "delta_ece": -0.007115,
+          "delta_brier": -0.015172,
+          "delta_nll": -0.099632
+        }
+      },
+      "emotion": {
+        "classification": {
+          "accuracy": 0.7917,
+          "macro_precision": 0.8178,
+          "macro_recall": 0.7599,
+          "macro_f1": 0.7731,
+          "labels": [
+            "clarity",
+            "confusion",
+            "curiosity",
+            "fatigue",
+            "frustration",
+            "joy",
+            "neutral"
+          ],
+          "confusion_matrix": [
+            [
+              12,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              0,
+              0,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              2,
+              8,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              6,
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              2,
+              1,
+              0,
+              16,
+              1,
+              0
+            ],
+            [
+              1,
+              0,
+              1,
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ]
+        },
+        "calibration": {
+          "optimal_temperature": 1.5905,
+          "before_temp_scaling": {
+            "ece": 0.090218,
+            "brier": 0.285186,
+            "nll": 0.671644
+          },
+          "after_temp_scaling": {
+            "ece": 0.085962,
+            "brier": 0.27172,
+            "nll": 0.592762
+          },
+          "delta_ece": -0.004256,
+          "delta_brier": -0.013466,
+          "delta_nll": -0.078882
+        }
+      }
+    }
+  }
+}
